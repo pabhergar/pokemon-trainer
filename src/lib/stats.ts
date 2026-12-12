@@ -81,8 +81,11 @@ function uniquePoolIds(poolIds: readonly number[]): number[] {
 }
 
 /**
- * Flattens the per-Pokémon confusion counters into a sorted top list, keeping
- * only confusions whose target Pokémon belongs to the session pool.
+ * Flattens the per-Pokémon confusion counters into a sorted top list.
+ *
+ * Only entries whose source (the expected Pokémon that was being asked) belongs
+ * to the session pool are kept. The confused-with Pokémon may live outside the
+ * pool, so it is not filtered by membership.
  */
 export function getTopConfusions(
   progress: Record<number, PokemonProgress>,

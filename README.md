@@ -18,9 +18,12 @@ repaso espaciado de los puntos débiles.
 - Dominio por sesión: el progreso y el dominio se calculan solo para la sesión
   actual (o la última) y para las generaciones elegidas, y se reinician al
   empezar otra sesión.
-- Estadísticas a nivel de generación: porcentaje de dominio, precisión, tiempos
-  medios y confusiones más frecuentes en texto. No hay puntuación total ni mapa
-  de calor por Pokémon.
+- Estadísticas de la sesión: métricas generales, tarjetas por generación y
+  confusiones más frecuentes, sin puntuación total.
+- Mapa de calor de la sesión limitado a las generaciones elegidas, con filtro
+  por generación, leyenda de dominio y detalle interactivo por Pokémon (estado,
+  aciertos, tiempos, peso y confusiones). Al empezar otra sesión, el mapa se
+  reinicia con el nuevo progreso.
 - Vista de sesión móvil mínima: pokémon, tiempos de reacción/escritura y acciones
   de siguiente/terminar, ajustada a `100dvh` para evitar scroll.
 - Exportación e importación de la sesión actual o la última en un único JSON.

@@ -152,7 +152,7 @@ describe('getTopConfusions', () => {
     expect(getTopConfusions(progressById, [1, 2, 3], 0)).toEqual([]);
   });
 
-  it('only counts confusions whose target Pokémon is in the pool', () => {
+  it('keeps only confusions whose source Pokémon is in the pool, even if the confused-with is outside', () => {
     const progressById = buildProgress();
 
     expect(getTopConfusions(progressById, [1])).toEqual([
