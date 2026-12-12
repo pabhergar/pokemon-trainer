@@ -100,12 +100,26 @@ export interface PokemonProgress {
   confusions: Record<number, number>;
 }
 
+/**
+ * Scope of the current/last training session. Mastery and history are always
+ * scoped to one session and to the selected generations.
+ */
+export interface SessionScope {
+  mode: GameMode;
+  generations: number[];
+  spriteVisibility: SpriteVisibility;
+  startedAt: number;
+  finishedAt: number | null;
+}
+
 /** Whole persisted application state. */
 export interface AppState {
   version: 1;
   settings: Settings;
+  /** Progress of the current/last session only (never global). */
   progress: Record<number, PokemonProgress>;
+  /** Attempts of the current/last session only. */
   history: Attempt[];
-  score: number;
+  session: SessionScope | null;
   calibrations: Record<DeviceType, TypingCalibration>;
 }

@@ -56,13 +56,3 @@ export async function loadGenerations(gens: number[]): Promise<Pokemon[]> {
   const chunks = await Promise.all(gens.map((gen) => loadGeneration(gen)));
   return chunks.flat();
 }
-
-/** Loads every generation (#0001-#1025). */
-export async function loadAllGenerations(): Promise<Pokemon[]> {
-  return loadGenerations([1, 2, 3, 4, 5, 6, 7, 8, 9]);
-}
-
-/** Builds an id -> Pokémon map for a loaded chunk. */
-export function indexById(pokemon: Pokemon[]): Map<number, Pokemon> {
-  return new Map(pokemon.map((entry) => [entry.id, entry]));
-}

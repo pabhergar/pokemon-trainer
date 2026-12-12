@@ -55,9 +55,9 @@ export default function FeedbackCard({
         </h2>
       </div>
 
-      {showComparison ? (
+      {showComparison && (
         <div
-          className="feedback-compare"
+          className="feedback-compare feedback__extra"
           role="group"
           aria-label="Comparación entre tu respuesta y la correcta"
         >
@@ -94,29 +94,31 @@ export default function FeedbackCard({
             <span className="feedback-compare__name">{target.name}</span>
           </div>
         </div>
-      ) : (
-        <div className="feedback-target">
-          <Sprite
-            pokemon={sprites.get(target.id)}
-            size="lg"
-            label={`Sprite de ${target.name}`}
-          />
-          <div className="feedback-target__text">
-            <p className="feedback-target__label">
-              {wrong ? 'Respuesta correcta' : 'Pokémon'}
-            </p>
-            <p className="feedback-target__id">{formatDexId(target.id)}</p>
-            <p className="feedback-target__name">{target.name}</p>
-            {attempt.outcome === 'correct-typo' && (
-              <p className="feedback-target__note">
-                Ortografía correcta: <strong>{target.name}</strong>
-              </p>
-            )}
-          </div>
-        </div>
       )}
 
-      <div className="badges" aria-label="Etiquetas del intento">
+      <div
+        className={`feedback-target${showComparison ? ' feedback-target--compare-fallback' : ''}`}
+      >
+        <Sprite
+          pokemon={sprites.get(target.id)}
+          size="lg"
+          label={`Sprite de ${target.name}`}
+        />
+        <div className="feedback-target__text">
+          <p className="feedback-target__label">
+            {wrong ? 'Respuesta correcta' : 'Pokémon'}
+          </p>
+          <p className="feedback-target__id">{formatDexId(target.id)}</p>
+          <p className="feedback-target__name">{target.name}</p>
+          {attempt.outcome === 'correct-typo' && (
+            <p className="feedback-target__note">
+              Ortografía correcta: <strong>{target.name}</strong>
+            </p>
+          )}
+        </div>
+      </div>
+
+      <div className="badges feedback__extra" aria-label="Etiquetas del intento">
         <span className={`badge badge--${attempt.outcome}`}>
           {outcomeLabel}
         </span>
@@ -131,11 +133,7 @@ export default function FeedbackCard({
         )}
       </div>
 
-      <dl className="feedback-metrics">
-        <div>
-          <dt>Puntos</dt>
-          <dd>{attempt.points}</dd>
-        </div>
+      <dl className="feedback-metrics feedback__times">
         <div>
           <dt>Reacción</dt>
           <dd>{skipped ? '—' : formatDuration(attempt.reactionMs)}</dd>
@@ -146,7 +144,9 @@ export default function FeedbackCard({
         </div>
       </dl>
 
-      <ContextStrip targetId={target.id} sprites={sprites} />
+      <div className="feedback__extra">
+        <ContextStrip targetId={target.id} sprites={sprites} />
+      </div>
 
       <div className="feedback-card__actions">
         <button
@@ -162,7 +162,7 @@ export default function FeedbackCard({
           className="button button--ghost"
           onClick={onFinish}
         >
-          Terminar sesión
+          Terminar
         </button>
       </div>
     </section>

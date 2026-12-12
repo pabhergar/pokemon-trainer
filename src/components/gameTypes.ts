@@ -32,7 +32,6 @@ export interface SessionTotals {
   correct: number;
   reactionTotalMs: number;
   reactionCount: number;
-  points: number;
 }
 
 /** Performance timestamps used by the dual timer. */

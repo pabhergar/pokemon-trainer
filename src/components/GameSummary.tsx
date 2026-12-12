@@ -5,7 +5,9 @@ export interface GameSummaryProps {
   /** `empty` when weak mode has nothing to review; `finished` after a session. */
   variant: 'empty' | 'finished';
   session: SessionTotals;
-  score: number;
+  scopeLabel: string;
+  poolSize: number;
+  masteredPercent: number;
   onExit: () => void;
   onShowStats?: () => void;
 }
@@ -13,7 +15,9 @@ export interface GameSummaryProps {
 export default function GameSummary({
   variant,
   session,
-  score,
+  scopeLabel,
+  poolSize,
+  masteredPercent,
   onExit,
   onShowStats,
 }: GameSummaryProps) {
@@ -37,44 +41,43 @@ export default function GameSummary({
         {variant === 'empty' ? 'Sin puntos débiles' : 'Sesión completada'}
       </p>
       <h1 className="game-summary__title" id="game-summary-title">
-        {variant === 'empty'
-          ? 'No hay Pokémon débiles en esta selección'
-          : 'Has repasado todos los puntos débiles'}
+        {variant === 'empty' ? 'No hay puntos débiles en esta sesión' : 'Sesión completada'}
       </h1>
       <p className="game-summary__lead">
         {variant === 'empty'
-          ? 'Has dominado los Pokémon vistos de este rango o todavía no hay suficientes datos. Prueba otro rango para seguir entrenando.'
-          : 'Buen trabajo. Revisa tus estadísticas o vuelve a configurar una sesión para seguir avanzando.'}
+          ? 'No quedan puntos débiles en las generaciones elegidas. Revisa tus estadísticas o empieza otra sesión.'
+          : 'Resumen de tu sesión de entrenamiento. El dominio es solo de esta sesión; se reinicia al empezar otra.'}
       </p>
 
-      {variant === 'finished' && (
-        <dl className="game-summary__stats">
-          <div>
-            <dt>Intentos</dt>
-            <dd>{session.attempts}</dd>
-          </div>
-          <div>
-            <dt>Acierto</dt>
-            <dd>{accuracy}</dd>
-          </div>
-          <div>
-            <dt>Reacción media</dt>
-            <dd>{averageReaction}</dd>
-          </div>
-          <div>
-            <dt>Puntos de sesión</dt>
-            <dd>{session.points.toLocaleString('es-ES')}</dd>
-          </div>
-          <div>
-            <dt>Puntuación total</dt>
-            <dd>{score.toLocaleString('es-ES')}</dd>
-          </div>
-        </dl>
-      )}
+      <dl className="game-summary__stats">
+        <div>
+          <dt>Alcance</dt>
+          <dd>{scopeLabel}</dd>
+        </div>
+        <div>
+          <dt>Intentos</dt>
+          <dd>{session.attempts}</dd>
+        </div>
+        <div>
+          <dt>Acierto</dt>
+          <dd>{accuracy}</dd>
+        </div>
+        <div>
+          <dt>Reacción media</dt>
+          <dd>{averageReaction}</dd>
+        </div>
+        <div>
+          <dt>Dominio</dt>
+          <dd>
+            {masteredPercent.toFixed(1)}%
+            <span className="game-summary__meta"> de {poolSize}</span>
+          </dd>
+        </div>
+      </dl>
 
       <div className="game-summary__actions">
         <button type="button" className="button button--primary" onClick={onExit}>
-          Volver a configurar
+          Nueva sesión
         </button>
         {onShowStats && (
           <button

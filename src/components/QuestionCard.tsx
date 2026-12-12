@@ -20,6 +20,8 @@ export interface QuestionCardProps {
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onSkip: () => void;
   onEscape: () => void;
+  /** Ends the session immediately. Rendered as a compact mobile action. */
+  onFinish?: () => void;
 }
 
 export default function QuestionCard({
@@ -32,6 +34,7 @@ export default function QuestionCard({
   onSubmit,
   onSkip,
   onEscape,
+  onFinish,
 }: QuestionCardProps) {
   const { target, direction } = question;
   const numberToName = direction === 'number-to-name';
@@ -92,11 +95,20 @@ export default function QuestionCard({
         </button>
         <button
           type="button"
-          className="button button--ghost"
+          className="button button--ghost answer-actions__skip"
           onClick={onSkip}
         >
           No lo sé
         </button>
+        {onFinish && (
+          <button
+            type="button"
+            className="button button--ghost answer-actions__finish"
+            onClick={onFinish}
+          >
+            Terminar
+          </button>
+        )}
       </div>
 
       <p className="question-card__hint" id="answer-hint">

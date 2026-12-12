@@ -4,11 +4,7 @@ import {
   type Dispatch,
   type SetStateAction,
 } from 'react';
-import {
-  createInitialState,
-  exportState,
-  importState,
-} from '../lib/storage';
+import { exportState, importState, resetState } from '../lib/storage';
 import { DEFAULT_CALIBRATIONS } from '../lib/timing';
 import type { AppState, Settings } from '../types';
 
@@ -75,14 +71,14 @@ export default function SettingsScreen({
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = `pokedex-speed-trainer-progreso-${date}.json`;
+    anchor.download = `pokedex-speed-trainer-sesion-${date}.json`;
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     setMessage({
       tone: 'success',
-      text: 'Progreso exportado. Revisa tus descargas.',
+      text: 'Sesión exportada. Revisa tus descargas.',
     });
   }
 
@@ -111,7 +107,7 @@ export default function SettingsScreen({
     if (!pendingImport) return;
 
     const confirmed = window.confirm(
-      'Se reemplazará todo tu progreso actual por el del archivo. ¿Continuar?',
+      'Se reemplazará la sesión actual o la última por la del archivo. ¿Continuar?',
     );
     if (!confirmed) return;
 
@@ -122,7 +118,7 @@ export default function SettingsScreen({
       setConfirmReset(false);
       setMessage({
         tone: 'success',
-        text: 'Progreso importado correctamente.',
+        text: 'Sesión importada correctamente.',
       });
     } catch (error) {
       setMessage({
@@ -136,18 +132,12 @@ export default function SettingsScreen({
   }
 
   function handleResetProgress() {
-    onStateChange((previous) => ({
-      ...createInitialState(previous.settings),
-      calibrations: {
-        desktop: { ...previous.calibrations.desktop },
-        mobile: { ...previous.calibrations.mobile },
-      },
-    }));
+    onStateChange((previous) => resetState(previous));
     setConfirmReset(false);
     setPendingImport(null);
     setMessage({
       tone: 'success',
-      text: 'Progreso restablecido. Se conservan tus ajustes y calibraciones.',
+      text: 'Sesión restablecida. Se conservan tus ajustes y calibraciones.',
     });
   }
 
@@ -185,7 +175,7 @@ export default function SettingsScreen({
             <label htmlFor="reaction-threshold">Umbral de reacción</label>
             <p className="setting-row__hint">
               Si tardas más en empezar a teclear, el intento se marca como
-              lento y suma menos puntos.
+              lento.
             </p>
           </div>
           <output
@@ -286,8 +276,8 @@ export default function SettingsScreen({
               Gestión de datos
             </h2>
             <p className="panel__hint">
-              Exporta un único JSON para sincronizar tu progreso entre
-              dispositivos.
+              Exporta un único JSON con la sesión actual o la última para
+              trasladarla entre dispositivos.
             </p>
           </div>
         </div>
@@ -298,7 +288,7 @@ export default function SettingsScreen({
             className="button button--secondary"
             onClick={handleExport}
           >
-            Exportar progreso
+            Exportar sesión
           </button>
 
           <div className="settings-file">
@@ -346,21 +336,21 @@ export default function SettingsScreen({
         )}
 
         <div className="settings-danger">
-          <h3>Reiniciar progreso</h3>
+          <h3>Reiniciar sesión</h3>
           <p>
-            Borra puntuación, historial y dominio de la Pokédex. Tus ajustes y
-            calibraciones se conservan.
+            Borra la sesión actual o la última: su historial y su dominio. Tus
+            ajustes y calibraciones se conservan.
           </p>
           {confirmReset ? (
             <div className="settings-danger__confirm" role="alert">
-              <p>Esta acción no se puede deshacer. ¿Seguro que quieres borrar todo el progreso?</p>
+              <p>Esta acción no se puede deshacer. ¿Seguro que quieres borrar la sesión?</p>
               <div className="settings-pending__actions">
                 <button
                   type="button"
                   className="button button--danger"
                   onClick={handleResetProgress}
                 >
-                  Sí, borrar el progreso
+                  Sí, borrar la sesión
                 </button>
                 <button
                   type="button"
@@ -377,7 +367,7 @@ export default function SettingsScreen({
               className="button button--ghost"
               onClick={() => setConfirmReset(true)}
             >
-              Restablecer progreso
+              Restablecer sesión
             </button>
           )}
         </div>

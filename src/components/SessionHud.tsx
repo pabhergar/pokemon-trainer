@@ -1,4 +1,4 @@
-import { formatSeriesLabel } from '../lib/session';
+import { formatSeriesLabel, sessionScopeLabel } from '../lib/session';
 import { formatDuration } from '../lib/timing';
 import type { GameMode } from '../types';
 import type { SequentialSeriesState, SessionTotals } from './gameTypes';
@@ -13,20 +13,18 @@ const MODE_LABELS: Record<GameMode, string> = {
 
 export interface SessionHudProps {
   mode: GameMode;
-  poolSize: number;
+  generations: number[];
   questionNumber: number;
   session: SessionTotals;
-  score: number;
   series?: SequentialSeriesState;
   onExit: () => void;
 }
 
 export default function SessionHud({
   mode,
-  poolSize,
+  generations,
   questionNumber,
   session,
-  score,
   series,
   onExit,
 }: SessionHudProps) {
@@ -47,6 +45,7 @@ export default function SessionHud({
           <h1 className="game-hud__mode" id="game-title">
             {MODE_LABELS[mode]}
           </h1>
+          <p className="game-hud__scope">{sessionScopeLabel(generations)}</p>
         </div>
         <button type="button" className="button button--ghost" onClick={onExit}>
           Terminar
@@ -54,10 +53,6 @@ export default function SessionHud({
       </div>
 
       <dl className="game-hud__stats">
-        <div>
-          <dt>Pool</dt>
-          <dd>{poolSize}</dd>
-        </div>
         <div>
           <dt>Pregunta</dt>
           <dd>{questionNumber}</dd>
@@ -69,10 +64,6 @@ export default function SessionHud({
         <div>
           <dt>Reacción media</dt>
           <dd>{averageReaction}</dd>
-        </div>
-        <div>
-          <dt>Puntuación</dt>
-          <dd>{score.toLocaleString('es-ES')}</dd>
         </div>
       </dl>
 

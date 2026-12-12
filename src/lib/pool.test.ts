@@ -15,86 +15,61 @@ function progress(
 }
 
 describe('buildPool', () => {
-  it('returns every provided name when the selection is empty', () => {
+  it('returns every provided name when no generations are selected', () => {
     const pool = buildPool(POKEMON_NAMES, {});
     expect(pool).toHaveLength(1025);
     expect(pool).toEqual(POKEMON_NAMES);
-    expect(buildPool(POKEMON_NAMES, { generations: [], ranges: [] })).toHaveLength(
-      1025,
-    );
-    expect(buildPool(POKEMON_NAMES, { ranges: [] })).toHaveLength(1025);
+    expect(buildPool(POKEMON_NAMES, { generations: [] })).toHaveLength(1025);
+    expect(buildPool(POKEMON_NAMES)).toHaveLength(1025);
   });
 
-  it('unions generation ranges', () => {
+  it('unions the selected generations', () => {
     const pool = buildPool(POKEMON_NAMES, { generations: [1, 2] });
     expect(pool).toHaveLength(251);
     expect(pool[0].id).toBe(1);
     expect(pool[pool.length - 1].id).toBe(251);
+
+    // Non-contiguous generations are still unioned (151 + 135 = 286).
+    const disjoint = ids(buildPool(POKEMON_NAMES, { generations: [1, 3] }));
+    expect(disjoint).toHaveLength(286);
+    expect(disjoint).toContain(1);
+    expect(disjoint).toContain(151);
+    expect(disjoint).toContain(252);
+    expect(disjoint).toContain(386);
   });
 
-  it('supports custom ranges, including reversed bounds', () => {
-    expect(ids(buildPool(POKEMON_NAMES, { ranges: [{ from: 1, to: 10 }] }))).toEqual(
-      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
-    );
-    expect(ids(buildPool(POKEMON_NAMES, { ranges: [{ from: 10, to: 5 }] }))).toEqual(
-      [5, 6, 7, 8, 9, 10],
-    );
-  });
+  it('deduplicates repeated generation ids', () => {
+    const once = ids(buildPool(POKEMON_NAMES, { generations: [1] }));
+    const repeated = ids(buildPool(POKEMON_NAMES, { generations: [1, 1, 1] }));
 
-  it('deduplicates overlapping ranges and generations', () => {
-    const pool = buildPool(POKEMON_NAMES, {
-      generations: [1],
-      ranges: [
-        { from: 1, to: 20 },
-        { from: 10, to: 30 },
-      ],
-    });
-    expect(pool).toHaveLength(151);
-    expect(new Set(ids(pool)).size).toBe(151);
+    expect(repeated).toHaveLength(151);
+    expect(new Set(repeated).size).toBe(151);
+    expect(repeated).toEqual(once);
 
-    const overlapping = buildPool(POKEMON_NAMES, {
-      ranges: [
-        { from: 1, to: 5 },
-        { from: 3, to: 8 },
-      ],
-    });
-    expect(ids(overlapping)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-  });
-
-  it('clips custom ranges to 1..1025', () => {
-    expect(ids(buildPool(POKEMON_NAMES, { ranges: [{ from: -50, to: 3 }] }))).toEqual(
-      [1, 2, 3],
-    );
     expect(
-      ids(buildPool(POKEMON_NAMES, { ranges: [{ from: 1020, to: 2000 }] })),
-    ).toEqual([1020, 1021, 1022, 1023, 1024, 1025]);
+      ids(buildPool(POKEMON_NAMES, { generations: [1, 3, 1, 3] })),
+    ).toEqual(ids(buildPool(POKEMON_NAMES, { generations: [1, 3] })));
   });
 
-  it('ignores unknown generations and invalid range entries', () => {
-    expect(buildPool(POKEMON_NAMES, { generations: [99] })).toHaveLength(0);
+  it('ignores generations outside the supported 1..9 range', () => {
+    expect(
+      buildPool(POKEMON_NAMES, { generations: [0, 10, 99] }),
+    ).toHaveLength(0);
 
-    const mixed = buildPool(POKEMON_NAMES, {
-      generations: [99],
-      ranges: [
-        { from: Number.NaN, to: 5 },
-        { from: 1, to: 2 },
-      ],
-    });
-    expect(ids(mixed)).toEqual([1, 2]);
-
-    const onlyInvalid = buildPool(POKEMON_NAMES, {
-      ranges: [{ from: Number.NaN, to: 5 }],
-    });
-    expect(onlyInvalid).toHaveLength(0);
+    const mixed = ids(
+      buildPool(POKEMON_NAMES, { generations: [0, 1, 10] }),
+    );
+    expect(mixed).toEqual(ids(buildPool(POKEMON_NAMES, { generations: [1] })));
   });
 
-  it('returns results sorted by id', () => {
-    const pool = buildPool(POKEMON_NAMES, {
-      generations: [2],
-      ranges: [{ from: 100, to: 120 }],
-    });
-    const resultIds = ids(pool);
+  it('returns results sorted by id even when the input is unsorted', () => {
+    const unsorted = [...POKEMON_NAMES].reverse();
+    const resultIds = ids(buildPool(unsorted, { generations: [2] }));
+
     expect(resultIds).toEqual([...resultIds].sort((a, b) => a - b));
+    expect(resultIds).toHaveLength(100);
+    expect(resultIds[0]).toBe(152);
+    expect(resultIds[resultIds.length - 1]).toBe(251);
   });
 });
 

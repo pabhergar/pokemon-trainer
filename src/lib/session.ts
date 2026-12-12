@@ -1,5 +1,4 @@
 import { POKEMON_NAMES } from '../data';
-import { GENERATIONS } from '../data/generations';
 import type {
   Direction,
   GameMode,
@@ -10,57 +9,67 @@ import type {
 import { formatDexId } from './display';
 import { buildPool, isWeak } from './pool';
 
-/** One user-selected slice of the national dex. */
-export interface RangeSelection {
-  key: string;
-  from: number;
-  to: number;
-  label: string;
-  kind: 'generation' | 'block' | 'custom';
-}
-
 /** Everything needed to start one training session. */
 export interface SessionConfig {
   mode: GameMode;
-  ranges: RangeSelection[];
+  generations: number[];
   spriteVisibility: SpriteVisibility;
 }
 
+/** Default setup: bidirectional mode over Generation 1. */
+export const DEFAULT_SESSION_CONFIG: SessionConfig = {
+  mode: 'bidirectional',
+  generations: [1],
+  spriteVisibility: 'feedback',
+};
+
+/** Keeps only valid generation numbers (1..9), unique and sorted. */
+export function normalizeGenerations(gens: readonly number[]): number[] {
+  const unique = new Set<number>();
+  for (const generation of gens) {
+    if (
+      Number.isInteger(generation) &&
+      generation >= 1 &&
+      generation <= 9
+    ) {
+      unique.add(generation);
+    }
+  }
+  return [...unique].sort((a, b) => a - b);
+}
+
 /**
- * Builds the training pool for a session as the union of the selected ranges,
- * sorted by id. Weak-mode filtering happens separately through `weakPool`.
+ * Generations of a configured session. A session always needs a pool, so an
+ * empty selection falls back to Generation 1.
+ */
+export function sessionGenerations(config: SessionConfig): number[] {
+  const generations = normalizeGenerations(config.generations);
+  return generations.length > 0 ? generations : [DEFAULT_SESSION_CONFIG.generations[0]];
+}
+
+/**
+ * Builds the training pool for a session as the union of the selected
+ * generations, sorted by id. Weak-mode filtering happens separately through
+ * `weakPool`.
  */
 export function sessionPool(config: SessionConfig): PokemonName[] {
-  return buildPool(POKEMON_NAMES, { ranges: config.ranges });
+  return buildPool(POKEMON_NAMES, {
+    generations: sessionGenerations(config),
+  });
 }
 
-/** Builds the full national-dex range for a generation. */
-export function generationRange(
-  generation: number,
-): RangeSelection | undefined {
-  const metadata = GENERATIONS.find((entry) => entry.gen === generation);
-  if (!metadata) {
-    return undefined;
+/**
+ * Human-readable label for a generation selection:
+ * `Generación 1`, `Generaciones 1–3` or `Generaciones 1 + 3 + 9`.
+ */
+export function sessionScopeLabel(generations: readonly number[]): string {
+  const gens = normalizeGenerations(generations);
+  if (gens.length === 0) return '';
+  if (gens.length === 1) return `Generación ${gens[0]}`;
+  if (isContiguousSeries(gens)) {
+    return `Generaciones ${gens[0]}–${gens[gens.length - 1]}`;
   }
-  return {
-    key: `gen-${metadata.gen}`,
-    from: metadata.startId,
-    to: metadata.endId,
-    label: metadata.label,
-    kind: 'generation',
-  };
-}
-
-/** Default setup: bidirectional mode over Generation 1. */
-export function createSessionConfig(
-  spriteVisibility: SpriteVisibility = 'feedback',
-): SessionConfig {
-  const firstGeneration = generationRange(1);
-  return {
-    mode: 'bidirectional',
-    ranges: firstGeneration ? [firstGeneration] : [],
-    spriteVisibility,
-  };
+  return `Generaciones ${gens.join(' + ')}`;
 }
 
 /**

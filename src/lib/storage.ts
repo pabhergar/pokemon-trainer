@@ -5,13 +5,19 @@ import {
   type Attempt,
   type DeviceType,
   type Direction,
+  type GameMode,
   type MatchResult,
   type Outcome,
   type PokemonName,
   type PokemonProgress,
+  type SessionScope,
   type Settings,
   type TypingCalibration,
 } from '../types';
+import {
+  normalizeGenerations,
+  type SessionConfig,
+} from './session';
 import { scoreForDelta } from './scoring';
 import {
   DEFAULT_CALIBRATIONS,
@@ -37,6 +43,13 @@ const OUTCOMES: readonly Outcome[] = [
   'wrong',
 ];
 const DEVICES: readonly DeviceType[] = ['desktop', 'mobile'];
+const MODES: readonly GameMode[] = [
+  'bidirectional',
+  'number-to-name',
+  'name-to-number',
+  'sequential',
+  'weak',
+];
 const SPRITE_VISIBILITIES = ['feedback', 'always', 'silhouette'] as const;
 
 type SpriteVisibility = (typeof SPRITE_VISIBILITIES)[number];
@@ -74,7 +87,7 @@ export function createInitialState(
     settings: { ...settings },
     progress: {},
     history: [],
-    score: 0,
+    session: null,
     calibrations: {
       desktop: { ...DEFAULT_CALIBRATIONS.desktop },
       mobile: { ...DEFAULT_CALIBRATIONS.mobile },
@@ -82,9 +95,66 @@ export function createInitialState(
   };
 }
 
-/** Convenience reset that discards all progress and history. */
-export function resetState(settings?: Settings): AppState {
-  return createInitialState(settings);
+/**
+ * Convenience reset that discards session progress and history while keeping
+ * settings (and calibrations when resetting from an existing state).
+ */
+export function resetState(source?: Settings | AppState): AppState {
+  if (source && 'version' in source && 'settings' in source) {
+    return {
+      ...createInitialState(source.settings),
+      calibrations: {
+        desktop: { ...source.calibrations.desktop },
+        mobile: { ...source.calibrations.mobile },
+      },
+    };
+  }
+  return createInitialState(source);
+}
+
+/**
+ * Starts a new session. Its progress and history are blank for the selected
+ * generation set, so mastery never leaks between sessions.
+ */
+export function startSession(
+  state: AppState,
+  config: SessionConfig,
+  now = Date.now(),
+): AppState {
+  const generations = normalizeGenerations(config.generations);
+  const scopeGenerations = generations.length > 0 ? generations : [1];
+
+  return {
+    version: 1,
+    settings: {
+      ...state.settings,
+      spriteVisibility: config.spriteVisibility,
+    },
+    progress: {},
+    history: [],
+    session: {
+      mode: config.mode,
+      generations: scopeGenerations,
+      spriteVisibility: config.spriteVisibility,
+      startedAt: now,
+      finishedAt: null,
+    },
+    calibrations: {
+      desktop: { ...state.calibrations.desktop },
+      mobile: { ...state.calibrations.mobile },
+    },
+  };
+}
+
+/** Marks the current/last session as finished, preserving its start time. */
+export function finishSession(state: AppState, now = Date.now()): AppState {
+  if (!state.session) return state;
+  if (state.session.finishedAt !== null) return state;
+
+  return {
+    ...state,
+    session: { ...state.session, finishedAt: now },
+  };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -156,6 +226,10 @@ function isSpriteVisibility(value: unknown): value is SpriteVisibility {
   );
 }
 
+function isGameMode(value: unknown): value is GameMode {
+  return typeof value === 'string' && MODES.some((entry) => entry === value);
+}
+
 function toNullableOutcome(value: unknown): Outcome | null {
   return isOutcome(value) ? value : null;
 }
@@ -216,6 +290,41 @@ function sanitizeCalibration(
     device,
     samples: toNonNegativeInt(raw.samples, 0),
     cpsEma,
+  };
+}
+
+/** Sanitizes a persisted session scope, or returns `null` when invalid. */
+function sanitizeSession(raw: unknown): SessionScope | null {
+  if (!isRecord(raw)) return null;
+  if (!isGameMode(raw.mode)) return null;
+  if (!isSpriteVisibility(raw.spriteVisibility)) return null;
+  if (!isNonNegativeNumber(raw.startedAt)) return null;
+  if (!Array.isArray(raw.generations)) return null;
+
+  const generations = normalizeGenerations(
+    raw.generations.filter(
+      (value): value is number => typeof value === 'number',
+    ),
+  );
+  if (generations.length === 0) return null;
+
+  if (
+    raw.finishedAt !== undefined &&
+    raw.finishedAt !== null &&
+    !isNonNegativeNumber(raw.finishedAt)
+  ) {
+    return null;
+  }
+
+  return {
+    mode: raw.mode,
+    generations,
+    spriteVisibility: raw.spriteVisibility,
+    startedAt: Math.floor(raw.startedAt),
+    finishedAt:
+      raw.finishedAt === null || raw.finishedAt === undefined
+        ? null
+        : Math.floor(raw.finishedAt),
   };
 }
 
@@ -339,7 +448,11 @@ function hydrateState(raw: unknown, strict: boolean): AppState {
     if (raw.calibrations !== undefined && !isRecord(raw.calibrations)) {
       throw invalidState();
     }
-    if (raw.score !== undefined && !isNonNegativeNumber(raw.score)) {
+    if (
+      raw.session !== undefined &&
+      raw.session !== null &&
+      sanitizeSession(raw.session) === null
+    ) {
       throw invalidState();
     }
 
@@ -357,17 +470,21 @@ function hydrateState(raw: unknown, strict: boolean): AppState {
     }
   }
 
+  const session = sanitizeSession(raw.session);
+
   const progressRaw = isRecord(raw.progress) ? raw.progress : {};
   const progress: Record<number, PokemonProgress> = {};
-  for (const [key, value] of Object.entries(progressRaw)) {
-    const id = Number(key);
-    if (Number.isInteger(id) && id >= 1 && id <= MAX_DEX_ID) {
-      progress[id] = mergeProgress(value);
+  if (session !== null) {
+    for (const [key, value] of Object.entries(progressRaw)) {
+      const id = Number(key);
+      if (Number.isInteger(id) && id >= 1 && id <= MAX_DEX_ID) {
+        progress[id] = mergeProgress(value);
+      }
     }
   }
 
   const history: Attempt[] = [];
-  if (Array.isArray(raw.history)) {
+  if (session !== null && Array.isArray(raw.history)) {
     for (const entry of raw.history) {
       const attempt = sanitizeAttempt(entry);
       if (attempt !== null) {
@@ -381,9 +498,9 @@ function hydrateState(raw: unknown, strict: boolean): AppState {
   return {
     version: 1,
     settings: sanitizeSettings(raw.settings),
-    progress,
-    history: history.slice(-MAX_HISTORY),
-    score: toNonNegativeNumber(raw.score, 0),
+    progress: session !== null ? progress : {},
+    history: session !== null ? history.slice(-MAX_HISTORY) : [],
+    session,
     calibrations: {
       desktop: sanitizeCalibration(calibrationsRaw.desktop, 'desktop'),
       mobile: sanitizeCalibration(calibrationsRaw.mobile, 'mobile'),
@@ -543,9 +660,9 @@ export function createAttempt(params: CreateAttemptParams): Attempt {
 /**
  * Applies one attempt to the state without mutating the input.
  *
- * Updates target progress, score and capped history; records confusions and
- * bumps the confused Pokémon's weight; and updates the device calibration for
- * valid writing samples.
+ * Updates target progress and capped history; records confusions and bumps the
+ * confused Pokémon's weight; and updates the device calibration for valid
+ * writing samples.
  */
 export function recordAttempt(state: AppState, attempt: Attempt): AppState {
   const direction = attempt.direction;
@@ -665,9 +782,7 @@ export function recordAttempt(state: AppState, attempt: Attempt): AppState {
     settings: state.settings ?? DEFAULT_SETTINGS,
     progress,
     history: [...state.history, attempt].slice(-MAX_HISTORY),
-    score:
-      (isFiniteNumber(state.score) ? state.score : 0) +
-      (isFiniteNumber(attempt.points) ? attempt.points : 0),
+    session: state.session,
     calibrations,
   };
 }

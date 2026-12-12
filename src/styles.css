@@ -217,32 +217,6 @@ input {
   text-transform: uppercase;
 }
 
-.app-header__score {
-  display: flex;
-  min-width: 5.4rem;
-  padding: 0.35rem 0.65rem;
-  flex-direction: column;
-  align-items: flex-end;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-soft);
-}
-
-.app-header__score-label {
-  color: var(--text-dim);
-  font-size: 0.6rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-.app-header__score-value {
-  color: var(--success);
-  font-family: var(--font-mono);
-  font-size: 1.05rem;
-  line-height: 1.1;
-}
-
 .app-nav {
   display: flex;
   width: 100%;
@@ -499,34 +473,17 @@ h1 {
   line-height: 1.35;
 }
 
-.range-section + .range-section {
-  margin-top: 1.15rem;
-  padding-top: 1.15rem;
-  border-top: 1px solid var(--border);
-}
-
-.range-section__header {
+.generation-selector__actions {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 0.6rem;
+  gap: 0.4rem;
 }
 
-.range-section__title {
-  margin-bottom: 0.55rem;
-  font-size: 0.93rem;
-  letter-spacing: 0.01em;
-}
-
-.range-section__header .range-section__title {
-  margin-bottom: 0.35rem;
-}
-
-.range-section__note {
-  margin: 0.35rem 0 0.6rem;
-  color: var(--text-dim);
-  font-size: 0.76rem;
+.generation-selector__summary {
+  margin: 0.9rem 0 0;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
 }
 
 .chip-grid {
@@ -584,150 +541,6 @@ h1 {
 
 .chip[aria-pressed='true'] .chip__meta {
   color: var(--accent-text);
-}
-
-.chip--block {
-  padding: 0.45rem 0.6rem;
-}
-
-.chip--block .chip__title {
-  font-family: var(--font-mono);
-  font-size: 0.76rem;
-}
-
-.chip--block .chip__meta {
-  font-size: 0.62rem;
-}
-
-.segmented {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-}
-
-.segmented__option {
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0.4rem 0.65rem;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface-soft);
-  color: var(--text-muted);
-  font-family: var(--font-mono);
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.segmented__option:hover {
-  border-color: var(--border-strong);
-  color: var(--text);
-}
-
-.segmented__option[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: #fff;
-}
-
-.block-scroll {
-  max-height: 22rem;
-  margin-top: 0.4rem;
-  overflow-x: hidden;
-  overflow-y: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-soft);
-  scrollbar-color: var(--border-strong) transparent;
-}
-
-.block-group {
-  padding: 0.7rem;
-}
-
-.block-group + .block-group {
-  border-top: 1px solid var(--border);
-}
-
-.block-group__title {
-  margin-bottom: 0.5rem;
-  color: var(--text-dim);
-  font-family: var(--font-mono);
-  font-size: 0.66rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-.custom-range {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 0.65rem;
-}
-
-.field {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 0.3rem;
-}
-
-.field label {
-  color: var(--text-muted);
-  font-size: 0.76rem;
-  font-weight: 700;
-}
-
-.field input {
-  width: 100%;
-  min-height: 44px;
-  padding: 0.55rem 0.7rem;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--bg);
-  color: var(--text);
-  font-family: var(--font-mono);
-}
-
-.field input[aria-invalid='true'] {
-  border-color: var(--danger);
-}
-
-.field-error {
-  margin: 0.55rem 0 0;
-  padding: 0.5rem 0.7rem;
-  border: 1px solid rgba(255, 122, 134, 0.35);
-  border-radius: var(--radius-sm);
-  background: rgba(255, 122, 134, 0.1);
-  color: var(--danger);
-  font-size: 0.8rem;
-}
-
-.selected-ranges {
-  display: flex;
-  margin: 0;
-  padding: 0;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  list-style: none;
-}
-
-.chip--removable {
-  min-height: 44px;
-  flex-direction: row;
-  align-items: center;
-  gap: 0.45rem;
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-}
-
-.chip--removable:hover {
-  border-color: var(--danger);
-  color: var(--danger);
-}
-
-.chip__remove {
-  font-size: 1rem;
-  line-height: 1;
 }
 
 .sprite-options {
@@ -788,7 +601,8 @@ h1 {
   line-height: 1.35;
 }
 
-.hint {
+.hint,
+.weak-fallback-note {
   padding: 0.75rem 0.9rem;
   border: 1px solid rgba(255, 209, 102, 0.38);
   border-radius: var(--radius-sm);
@@ -870,6 +684,14 @@ h1 {
   margin-bottom: 0;
   font-size: clamp(1.15rem, 5vw, 1.5rem);
   line-height: 1.1;
+}
+
+.game-hud__scope {
+  margin: 0.15rem 0 0;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
 }
 
 .game-hud__stats {
@@ -1080,6 +902,12 @@ h1 {
   flex: 1 1 8rem;
 }
 
+/* The HUD already exposes "Terminar" on desktop; the compact mobile question
+   view reuses this control instead. */
+.answer-actions .answer-actions__finish {
+  display: none;
+}
+
 .question-card__hint {
   margin-bottom: 0;
   color: var(--text-dim);
@@ -1130,6 +958,12 @@ h1 {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface-soft);
+}
+
+/* The comparison replaces the target block on desktop; the target stays as a
+   compact fallback for the mobile feedback view. */
+.feedback-target--compare-fallback {
+  display: none;
 }
 
 .feedback-target__text {
@@ -1278,7 +1112,7 @@ h1 {
 
 .feedback-metrics {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.45rem;
   margin: 0;
 }
@@ -1418,6 +1252,12 @@ h1 {
   font-weight: 700;
 }
 
+.game-summary__meta {
+  color: var(--text-dim);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
 .game-summary__actions {
   display: flex;
   flex-wrap: wrap;
@@ -1494,11 +1334,6 @@ h1 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .custom-range {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-    align-items: end;
-  }
-
   .setup-summary {
     flex-direction: row;
     align-items: center;
@@ -1508,6 +1343,10 @@ h1 {
   .setup-summary__start {
     width: auto;
     flex: 0 0 auto;
+  }
+
+  .generation-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -1578,6 +1417,107 @@ h1 {
   color: var(--text-muted);
   font-size: 0.72rem;
   line-height: 1.3;
+}
+
+.generation-breakdown {
+  margin-bottom: 1rem;
+}
+
+.generation-cards {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  grid-template-columns: 1fr;
+  gap: 0.6rem;
+  list-style: none;
+}
+
+.generation-card {
+  min-width: 0;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+}
+
+.generation-card__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.generation-card__title {
+  margin-bottom: 0;
+  font-size: 0.92rem;
+}
+
+.generation-card__percent {
+  color: var(--success);
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+.generation-card__bar {
+  height: 0.45rem;
+  margin: 0.5rem 0 0.6rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-strong);
+}
+
+.generation-card__bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--warning), var(--success));
+}
+
+.generation-card__stats {
+  display: grid;
+  margin: 0;
+  grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+  gap: 0.4rem;
+}
+
+.generation-card__stats > div {
+  min-width: 0;
+}
+
+.generation-card__stats dt {
+  color: var(--text-dim);
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.generation-card__stats dd {
+  margin: 0.1rem 0 0;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.stats-session-note {
+  margin: 0.45rem 0 0;
+  color: var(--text-dim);
+  font-size: 0.78rem;
+}
+
+.screen-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.8rem;
+}
+
+.screen-empty p {
+  margin: 0;
+  color: var(--text-muted);
 }
 
 .confusions {
@@ -1656,302 +1596,6 @@ h1 {
   margin: 0;
   color: var(--text-muted);
   font-size: 0.85rem;
-}
-
-.heatmap-filter {
-  margin-bottom: 0.75rem;
-}
-
-.chip--compact {
-  min-height: 44px;
-  padding: 0.35rem 0.6rem;
-  flex: 0 0 auto;
-}
-
-.chip--compact .chip__title {
-  font-size: 0.74rem;
-}
-
-.chip--compact .chip__meta {
-  font-size: 0.6rem;
-}
-
-.heatmap-legend {
-  display: flex;
-  margin: 0 0 0.8rem;
-  padding: 0;
-  flex-wrap: wrap;
-  gap: 0.4rem 0.85rem;
-  color: var(--text-muted);
-  font-size: 0.72rem;
-  list-style: none;
-}
-
-.heatmap-legend__item {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-
-.heatmap-legend__item::before {
-  content: '';
-  width: 0.8rem;
-  height: 0.8rem;
-  flex: 0 0 auto;
-  border: 1px solid var(--border-strong);
-  border-radius: 3px;
-}
-
-.heatmap-legend__item--unpracticed::before {
-  background: #26313f;
-}
-
-.heatmap-legend__item--weak::before {
-  background: #d9573f;
-}
-
-.heatmap-legend__item--partial::before {
-  background: #d6a63c;
-}
-
-.heatmap-legend__item--mastered::before {
-  background: #2fbf7f;
-}
-
-.stats-loading {
-  padding: 1.5rem 0.5rem;
-  color: var(--text-muted);
-  text-align: center;
-}
-
-.heatmap-grid {
-  display: grid;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  grid-template-columns: repeat(auto-fill, minmax(3.2rem, 1fr));
-  gap: 0.35rem;
-  list-style: none;
-}
-
-.heatmap-grid > li {
-  min-width: 0;
-}
-
-.heatmap__cell {
-  display: flex;
-  width: 100%;
-  min-width: 0;
-  min-height: 52px;
-  padding: 0.25rem 0.15rem 0.2rem;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.1rem;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface-soft);
-  color: var(--text-muted);
-  cursor: pointer;
-  transition:
-    background-color 140ms ease,
-    border-color 140ms ease,
-    transform 140ms ease;
-}
-
-.heatmap__cell:hover {
-  border-color: var(--border-strong);
-  transform: translateY(-1px);
-}
-
-.heatmap__cell.is-selected {
-  border-color: var(--focus);
-  box-shadow: inset 0 0 0 2px var(--focus);
-}
-
-.heatmap__cell--unpracticed {
-  background: #151e29;
-}
-
-.heatmap__cell--weak {
-  border-color: rgba(255, 122, 86, 0.45);
-  background: rgba(217, 87, 63, 0.2);
-}
-
-.heatmap__cell--partial {
-  border-color: rgba(255, 209, 102, 0.48);
-  background: rgba(214, 166, 60, 0.2);
-}
-
-.heatmap__cell--mastered {
-  border-color: rgba(92, 227, 168, 0.48);
-  background: rgba(47, 191, 127, 0.22);
-}
-
-.heatmap__sprite {
-  width: 38px;
-  height: 38px;
-  flex: 0 0 auto;
-  object-fit: contain;
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
-}
-
-.heatmap__cell--unpracticed .heatmap__sprite {
-  opacity: 0.45;
-  filter: grayscale(1) brightness(0.85);
-}
-
-.heatmap__cell--weak .heatmap__sprite,
-.heatmap__cell--partial .heatmap__sprite,
-.heatmap__cell--mastered .heatmap__sprite {
-  opacity: 1;
-}
-
-.heatmap__id {
-  color: inherit;
-  font-family: var(--font-mono);
-  font-size: 0.58rem;
-  font-weight: 700;
-  line-height: 1.1;
-  white-space: nowrap;
-}
-
-.heatmap__cell--mastered .heatmap__id {
-  color: var(--success);
-}
-
-.heatmap__cell--partial .heatmap__id {
-  color: var(--warning);
-}
-
-.heatmap__cell--weak .heatmap__id {
-  color: #ffab93;
-}
-
-.heatmap-count {
-  margin: 0.7rem 0 0;
-  color: var(--text-dim);
-  font-size: 0.74rem;
-  text-align: right;
-}
-
-.stats-detail {
-  margin-top: 1rem;
-  outline: none;
-}
-
-.stats-detail:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 3px;
-}
-
-.stats-detail__top {
-  display: flex;
-  margin-bottom: 0.85rem;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.85rem;
-}
-
-.stats-detail__facts {
-  display: grid;
-  min-width: 0;
-  margin: 0;
-  flex: 1 1 13rem;
-  grid-template-columns: repeat(auto-fit, minmax(4.4rem, 1fr));
-  gap: 0.45rem;
-}
-
-.stats-detail__facts > div,
-.stats-detail__metrics > div {
-  min-width: 0;
-  padding: 0.45rem 0.55rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-soft);
-}
-
-.stats-detail__facts dt,
-.stats-detail__metrics dt {
-  color: var(--text-dim);
-  font-size: 0.6rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.stats-detail__facts dd,
-.stats-detail__metrics dd {
-  margin: 0.1rem 0 0;
-  overflow-wrap: anywhere;
-  color: var(--text);
-  font-family: var(--font-mono);
-  font-size: 0.9rem;
-  font-weight: 700;
-}
-
-.stats-detail__metrics {
-  display: grid;
-  margin: 0 0 0.9rem;
-  grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
-  gap: 0.45rem;
-}
-
-.stats-detail__section + .stats-detail__section {
-  margin-top: 1rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--border);
-}
-
-.stats-detail__subtitle {
-  margin-bottom: 0.5rem;
-  color: var(--text-muted);
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.direction-outcomes {
-  display: flex;
-  margin: 0;
-  flex-direction: column;
-  gap: 0.45rem;
-}
-
-.direction-outcomes > div {
-  display: flex;
-  padding: 0.5rem 0.6rem;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-soft);
-}
-
-.direction-outcomes dt {
-  color: var(--text-muted);
-  font-size: 0.8rem;
-}
-
-.direction-outcomes dd {
-  display: flex;
-  margin: 0;
-  flex-wrap: wrap;
-  gap: 0.3rem;
-}
-
-.badge--none {
-  border-color: var(--border);
-  background: transparent;
-  color: var(--text-dim);
-}
-
-.stats-hint {
-  margin-top: 1rem;
 }
 
 .stats-actions {
@@ -2224,5 +1868,267 @@ h1 {
   .app-nav__button {
     padding: 0.55rem 0.4rem;
     font-size: 0.82rem;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Compact mobile training session                                     */
+/* ------------------------------------------------------------------ */
+
+/*
+ * On phones the session owns the whole viewport: the global header and every
+ * secondary dashboard detail are removed so the reaction/writing clock, the
+ * Pokémon and the next/finish actions fit normally. If the soft keyboard
+ * shrinks the viewport, the screen scrolls vertically instead of clipping.
+ */
+@media (max-width: 45rem) {
+  .app--in-game {
+    height: 100dvh;
+    min-height: 100dvh;
+    overflow: hidden;
+  }
+
+  .app--in-game .app-header {
+    display: none;
+  }
+
+  .app--in-game .app-main {
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .app--in-game .game-screen {
+    display: flex;
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    min-height: 0;
+    margin: 0;
+    padding:
+      calc(env(safe-area-inset-top, 0px) + 0.35rem)
+      calc(env(safe-area-inset-right, 0px) + 0.55rem)
+      calc(env(safe-area-inset-bottom, 0px) + 0.35rem)
+      calc(env(safe-area-inset-left, 0px) + 0.55rem);
+    flex-direction: column;
+    gap: 0.45rem;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  /* The summary is a normal page: let it scroll instead of clipping it. */
+  .app--in-game .game-screen--summary {
+    overflow-y: auto;
+  }
+
+  /* Hide the session dashboard and other secondary feedback detail. */
+  .app--in-game .game-hud,
+  .app--in-game .game-screen > .hint,
+  .app--in-game .feedback__extra,
+  .app--in-game .game-screen--feedback .dual-timer {
+    display: none;
+  }
+
+  /* Keep the weak-mode fallback note readable and compact: at most two lines. */
+  .app--in-game .game-screen > .weak-fallback-note {
+    flex: 0 0 auto;
+    margin: 0;
+    padding: 0.1rem 0.5rem;
+    border: 1px solid rgba(255, 209, 102, 0.3);
+    font-size: 0.66rem;
+    line-height: 1.2;
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+
+  /*
+   * Keep the outcome available to assistive tech while removing the visual
+   * "Resultado" heading. The clamp technique keeps the element and its live
+   * region in the accessibility tree.
+   */
+  .app--in-game .feedback-card__announce,
+  .app--in-game .question-card__prompt,
+  .app--in-game .question-card__hint,
+  .app--in-game .answer-field__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  /* The desktop comparison is hidden, so keep the correct Pokémon visible. */
+  .app--in-game .feedback-target--compare-fallback {
+    display: flex;
+  }
+
+  .app--in-game .feedback-target__label,
+  .app--in-game .feedback-target__note {
+    display: none;
+  }
+
+  /* Compact two-phase clock. */
+  .app--in-game .dual-timer {
+    margin: 0;
+    padding: 0.45rem 0.6rem;
+  }
+
+  .app--in-game .timer-row + .timer-row {
+    margin-top: 0.35rem;
+    padding-top: 0.35rem;
+  }
+
+  .app--in-game .timer-row__value {
+    font-size: 0.74rem;
+  }
+
+  .app--in-game .timer-bar {
+    height: 0.35rem;
+    margin-top: 0.2rem;
+  }
+
+  /* Compact question state. */
+  .app--in-game .question-card {
+    margin: 0;
+    padding: 0.6rem;
+    gap: 0.45rem;
+    box-shadow: none;
+  }
+
+  .app--in-game .question-card__sprite .sprite--lg,
+  .app--in-game .feedback-target .sprite--lg {
+    width: 72px;
+    height: 72px;
+  }
+
+  .app--in-game .question-card__stimulus {
+    margin: 0;
+    font-size: clamp(2rem, 16vw, 3.2rem);
+    line-height: 1;
+    overflow-wrap: anywhere;
+  }
+
+  .app--in-game .answer-field__input {
+    min-height: 44px;
+    font-size: 1rem;
+  }
+
+  .app--in-game .answer-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.4rem;
+  }
+
+  .app--in-game .answer-actions .button {
+    min-height: 44px;
+    flex: none;
+    padding-inline: 0.5rem;
+  }
+
+  .app--in-game .answer-actions .button--primary {
+    grid-column: 1 / -1;
+  }
+
+  .app--in-game .answer-actions .answer-actions__finish {
+    display: inline-flex;
+  }
+
+  /* Compact feedback state: Pokémon, times and actions only. */
+  .app--in-game .feedback-card {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 0.5rem;
+    gap: 0.5rem;
+    box-shadow: none;
+  }
+
+  .app--in-game .feedback-target {
+    padding: 0.45rem;
+    gap: 0.6rem;
+  }
+
+  .app--in-game .feedback-target__id {
+    font-size: 0.76rem;
+  }
+
+  .app--in-game .feedback-target__name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    font-size: 1.05rem;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+
+  .app--in-game .feedback__times {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 0.4rem;
+  }
+
+  .app--in-game .feedback__times > div {
+    flex: 1 1 0;
+    padding: 0.3rem 0.4rem;
+  }
+
+  .app--in-game .feedback-card__actions {
+    margin-top: auto;
+    flex-wrap: nowrap;
+  }
+
+  .app--in-game .feedback-card__actions .button {
+    min-height: 48px;
+    flex: 1 1 0;
+  }
+}
+
+/* Short landscape phones: shrink the sprite and put the three question
+   actions in a single row so the clock and input stay above the fold. */
+@media (max-width: 45rem) and (max-height: 30rem) and (orientation: landscape) {
+  .app--in-game .game-screen {
+    gap: 0.3rem;
+    padding-top: calc(env(safe-area-inset-top, 0px) + 0.2rem);
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.2rem);
+  }
+
+  .app--in-game .dual-timer {
+    padding: 0.3rem 0.5rem;
+  }
+
+  .app--in-game .question-card,
+  .app--in-game .feedback-card {
+    gap: 0.3rem;
+    padding: 0.45rem;
+  }
+
+  .app--in-game .question-card__sprite .sprite--lg,
+  .app--in-game .feedback-target .sprite--lg {
+    width: 64px;
+    height: 64px;
+  }
+
+  .app--in-game .question-card__stimulus {
+    font-size: clamp(1.6rem, 8vh, 2.4rem);
+  }
+
+  .app--in-game .answer-actions {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .app--in-game .answer-actions .button--primary {
+    grid-column: auto;
+  }
+
+  .app--in-game .feedback-card__actions .button {
+    min-height: 44px;
   }
 }

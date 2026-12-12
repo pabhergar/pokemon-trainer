@@ -1,4 +1,5 @@
-import type { AppState, Direction, Outcome, PokemonProgress } from '../types';
+import { GENERATIONS } from '../data/generations';
+import type { Direction, Outcome, PokemonProgress } from '../types';
 
 export type MasteryStatus = 'unpracticed' | 'weak' | 'partial' | 'mastered';
 
@@ -22,7 +23,7 @@ function isFastCorrectInDirection(
 }
 
 /**
- * Classifies one Pokémon's mastery.
+ * Classifies one Pokémon's mastery inside the current session.
  *
  * - `unpracticed`: never seen.
  * - `mastered`: last answer was correct/fast in both directions.
@@ -57,31 +58,43 @@ export interface ConfusionEntry {
   count: number;
 }
 
-export interface PokemonStats {
-  totalAttempts: number;
+export interface StatsSummary {
+  poolSize: number;
   practicedCount: number;
   masteredCount: number;
   masteredPercent: number;
   accuracy: number;
   averageReactionMs: number | null;
   averageWritingMs: number | null;
+  totalAttempts: number;
   topConfusions: ConfusionEntry[];
-  score: number;
+}
+
+function uniquePoolIds(poolIds: readonly number[]): number[] {
+  const unique = new Set<number>();
+  for (const id of poolIds) {
+    if (Number.isInteger(id) && id > 0) {
+      unique.add(id);
+    }
+  }
+  return [...unique];
 }
 
 /**
- * Flattens the per-Pokémon confusion counters into a sorted top list.
- * Sorted by count (desc), then ids for deterministic ties.
+ * Flattens the per-Pokémon confusion counters into a sorted top list, keeping
+ * only confusions whose target Pokémon belongs to the session pool.
  */
 export function getTopConfusions(
   progress: Record<number, PokemonProgress>,
+  poolIds: readonly number[],
   limit = 5,
 ): ConfusionEntry[] {
+  const inPool = new Set(uniquePoolIds(poolIds));
   const entries: ConfusionEntry[] = [];
 
   for (const [key, value] of Object.entries(progress)) {
     const pokemonId = Number(key);
-    if (!Number.isInteger(pokemonId) || !value.confusions) continue;
+    if (!inPool.has(pokemonId) || !value.confusions) continue;
 
     for (const [confusedKey, count] of Object.entries(value.confusions)) {
       const confusedWithId = Number(confusedKey);
@@ -101,15 +114,16 @@ export function getTopConfusions(
 }
 
 /**
- * Computes aggregate session statistics from the stored progress and score.
+ * Computes aggregate session statistics for a pool of Pokémon ids.
  * `accuracy` is a 0..1 ratio; `masteredPercent` is 0..100. Averages are `null`
  * when no sample exists.
  */
 export function computeStats(
-  state: AppState,
-  totalPokemon = 1025,
-  confusionLimit = 5,
-): PokemonStats {
+  progress: Record<number, PokemonProgress>,
+  poolIds: readonly number[],
+  limit = 5,
+): StatsSummary {
+  const ids = uniquePoolIds(poolIds);
   let totalAttempts = 0;
   let correctAttempts = 0;
   let practicedCount = 0;
@@ -119,46 +133,90 @@ export function computeStats(
   let writingCount = 0;
   let writingTotalMs = 0;
 
-  for (const progress of Object.values(state.progress)) {
-    const seen = Number.isFinite(progress.seen) ? progress.seen : 0;
+  for (const id of ids) {
+    const entry = progress[id];
+    if (!entry) continue;
+
+    const seen = Number.isFinite(entry.seen) ? entry.seen : 0;
     totalAttempts += seen;
-    correctAttempts += Number.isFinite(progress.correct)
-      ? progress.correct
-      : 0;
+    correctAttempts += Number.isFinite(entry.correct) ? entry.correct : 0;
 
     if (seen > 0) practicedCount += 1;
-    if (masteryStatus(progress) === 'mastered') masteredCount += 1;
+    if (masteryStatus(entry) === 'mastered') masteredCount += 1;
 
-    reactionCount += Number.isFinite(progress.reactionCount)
-      ? progress.reactionCount
+    reactionCount += Number.isFinite(entry.reactionCount)
+      ? entry.reactionCount
       : 0;
-    reactionTotalMs += Number.isFinite(progress.reactionTotalMs)
-      ? progress.reactionTotalMs
+    reactionTotalMs += Number.isFinite(entry.reactionTotalMs)
+      ? entry.reactionTotalMs
       : 0;
-    writingCount += Number.isFinite(progress.writingCount)
-      ? progress.writingCount
+    writingCount += Number.isFinite(entry.writingCount)
+      ? entry.writingCount
       : 0;
-    writingTotalMs += Number.isFinite(progress.writingTotalMs)
-      ? progress.writingTotalMs
+    writingTotalMs += Number.isFinite(entry.writingTotalMs)
+      ? entry.writingTotalMs
       : 0;
   }
 
-  const masteredPercent =
-    totalPokemon > 0 ? (masteredCount / totalPokemon) * 100 : 0;
-  const accuracy =
-    totalAttempts > 0 ? correctAttempts / totalAttempts : 0;
-
   return {
-    totalAttempts,
+    poolSize: ids.length,
     practicedCount,
     masteredCount,
-    masteredPercent,
-    accuracy,
+    masteredPercent:
+      ids.length > 0 ? (masteredCount / ids.length) * 100 : 0,
+    accuracy: totalAttempts > 0 ? correctAttempts / totalAttempts : 0,
     averageReactionMs:
       reactionCount > 0 ? reactionTotalMs / reactionCount : null,
     averageWritingMs:
       writingCount > 0 ? writingTotalMs / writingCount : null,
-    topConfusions: getTopConfusions(state.progress, confusionLimit),
-    score: Number.isFinite(state.score) ? state.score : 0,
+    totalAttempts,
+    topConfusions: getTopConfusions(progress, ids, limit),
   };
+}
+
+export interface GenerationBreakdownEntry {
+  generation: number;
+  label: string;
+  stats: StatsSummary;
+}
+
+/**
+ * Computes one pool-scoped summary per selected generation. Generations are
+ * normalized to valid ids, unique and sorted.
+ */
+export function computeGenerationBreakdown(
+  progress: Record<number, PokemonProgress>,
+  generations: readonly number[],
+): GenerationBreakdownEntry[] {
+  const unique = new Set<number>();
+  for (const generation of generations) {
+    if (
+      Number.isInteger(generation) &&
+      generation >= 1 &&
+      generation <= 9
+    ) {
+      unique.add(generation);
+    }
+  }
+
+  const selected = [...unique].sort((a, b) => a - b);
+  const entries: GenerationBreakdownEntry[] = [];
+
+  for (const generationId of selected) {
+    const metadata = GENERATIONS.find((entry) => entry.gen === generationId);
+    if (!metadata) continue;
+
+    const ids: number[] = [];
+    for (let id = metadata.startId; id <= metadata.endId; id += 1) {
+      ids.push(id);
+    }
+
+    entries.push({
+      generation: generationId,
+      label: metadata.label,
+      stats: computeStats(progress, ids),
+    });
+  }
+
+  return entries;
 }

@@ -1,14 +1,9 @@
 import { GENERATIONS } from '../data/generations';
-import {
-  MAX_DEX_ID,
-  type PokemonName,
-  type PokemonProgress,
-} from '../types';
+import { type PokemonName, type PokemonProgress } from '../types';
 import { masteryStatus } from './stats';
 
 export interface PoolSelection {
   generations?: number[];
-  ranges?: Array<{ from: number; to: number }>;
 }
 
 function sortedCopy(names: PokemonName[]): PokemonName[] {
@@ -16,18 +11,17 @@ function sortedCopy(names: PokemonName[]): PokemonName[] {
 }
 
 /**
- * Builds the training pool as the union of generation ranges and custom
- * ranges, clipped to 1..1025, deduplicated and sorted by id. An empty
- * selection returns every provided name.
+ * Builds the training pool as the union of the selected generations,
+ * deduplicated and sorted by id. An empty selection returns every provided
+ * name.
  */
 export function buildPool(
   names: PokemonName[],
   selection: PoolSelection = {},
 ): PokemonName[] {
   const generations = selection.generations ?? [];
-  const ranges = selection.ranges ?? [];
 
-  if (generations.length === 0 && ranges.length === 0) {
+  if (generations.length === 0) {
     return sortedCopy(names);
   }
 
@@ -38,29 +32,6 @@ export function buildPool(
     const generation = generationById.get(generationId);
     if (!generation) continue;
     for (let id = generation.startId; id <= generation.endId; id += 1) {
-      ids.add(id);
-    }
-  }
-
-  for (const range of ranges) {
-    if (
-      !range ||
-      !Number.isFinite(range.from) ||
-      !Number.isFinite(range.to)
-    ) {
-      continue;
-    }
-
-    const from = Math.max(
-      1,
-      Math.ceil(Math.min(range.from, range.to)),
-    );
-    const to = Math.min(
-      MAX_DEX_ID,
-      Math.floor(Math.max(range.from, range.to)),
-    );
-
-    for (let id = from; id <= to; id += 1) {
       ids.add(id);
     }
   }

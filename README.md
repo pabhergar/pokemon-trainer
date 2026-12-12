@@ -9,17 +9,24 @@ repaso espaciado de los puntos débiles.
 
 - Entrenamiento bidireccional, solo número → Pokémon, solo Pokémon → número,
   series secuenciales y repaso de puntos débiles.
+- Selección por generaciones (una o varias) como único control de alcance; no
+  hay bloques ni rangos personalizados.
 - Cronómetro en dos fases: reacción (hasta el primer carácter) y escritura
   (hasta enviar), con umbrales ajustables y calibración por dispositivo.
 - Sprites pixel-art embebidos como Data URI Base64, con visibilidad configurable
   (solo en feedback, siempre visible o silueta).
-- Estadísticas: porcentaje de Pokédex dominada, precisión, tiempos medios,
-  puntuación, intentos y confusiones más frecuentes.
-- Mapa de calor interactivo de #0001–#1025 con filtros por generación, leyenda
-  de dominio y panel de detalle por Pokémon.
-- Exportación e importación del progreso en un único JSON.
+- Dominio por sesión: el progreso y el dominio se calculan solo para la sesión
+  actual (o la última) y para las generaciones elegidas, y se reinician al
+  empezar otra sesión.
+- Estadísticas a nivel de generación: porcentaje de dominio, precisión, tiempos
+  medios y confusiones más frecuentes en texto. No hay puntuación total ni mapa
+  de calor por Pokémon.
+- Vista de sesión móvil mínima: pokémon, tiempos de reacción/escritura y acciones
+  de siguiente/terminar, ajustada a `100dvh` para evitar scroll.
+- Exportación e importación de la sesión actual o la última en un único JSON.
 - Funcionamiento offline tras la primera carga mediante service worker.
-- Interfaz mobile-first en español, pensada para 320 px sin scroll horizontal.
+- Interfaz mobile-first en español, pensada para 320 px sin scroll horizontal ni
+  desbordamiento vertical en la sesión.
 
 ## Stack
 
@@ -92,14 +99,17 @@ El workflow `.github/workflows/deploy.yml` compila, ejecuta los tests y publica
 ## Progreso y almacenamiento
 
 El progreso se guarda automáticamente en `localStorage` con la clave
-`pokedex-speed-trainer:v1`. Incluye ajustes, historial de intentos, pesos SRS,
-puntuación y calibración de escritura por dispositivo.
+`pokedex-speed-trainer:v1`. Incluye ajustes, la sesión actual o la última (su
+alcance de generaciones, historial de intentos, dominio y pesos SRS) y la
+calibración de escritura por dispositivo. No se guarda ninguna puntuación total.
 
-- **Exportar**: descarga un JSON fechado desde **Ajustes → Gestión de datos**.
-- **Importar**: selecciona un JSON exportado, confirma el reemplazo y revisa los
-  errores de validación en español.
-- **Restablecer progreso**: borrado en dos pasos; conserva ajustes y
-  calibraciones. Las calibraciones se pueden reiniciar por separado.
+- **Exportar**: descarga un JSON fechado con la sesión actual o la última desde
+  **Ajustes → Gestión de datos**.
+- **Importar**: selecciona un JSON exportado, confirma el reemplazo de la sesión
+  actual o la última y revisa los errores de validación en español.
+- **Restablecer sesión**: borrado en dos pasos que elimina el historial y el
+  dominio de la sesión actual o la última; conserva ajustes y calibraciones. Las
+  calibraciones se pueden reiniciar por separado.
 
 ## Estructura del proyecto
 

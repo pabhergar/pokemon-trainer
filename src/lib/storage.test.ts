@@ -8,22 +8,39 @@ import {
 } from '../types';
 import { computeStats } from './stats';
 import { DEFAULT_CALIBRATIONS } from './timing';
+import type { SessionConfig } from './session';
 import {
   STORAGE_KEY,
   createAttempt,
   createInitialState,
   createProgress,
   exportState,
+  finishSession,
   importState,
   loadState,
   recordAttempt,
   resetState,
   saveState,
+  startSession,
   type CreateAttemptParams,
 } from './storage';
 
 const pikachu: PokemonName = { id: 25, name: 'Pikachu', generation: 1 };
 const invalidMessage = 'El archivo de progreso no es válido.';
+
+const CONFIG: SessionConfig = {
+  mode: 'number-to-name',
+  generations: [1],
+  spriteVisibility: 'feedback',
+};
+
+const VALID_SESSION = {
+  mode: 'bidirectional',
+  generations: [1],
+  spriteVisibility: 'feedback',
+  startedAt: 1,
+  finishedAt: null,
+};
 
 class MemoryStorage {
   private data = new Map<string, string>();
@@ -79,8 +96,13 @@ const createParams: CreateAttemptParams = {
   timestamp: 42,
 };
 
+/** A state with an active session, mirroring what App hands to the screens. */
+function activeState(settings = DEFAULT_SETTINGS): AppState {
+  return startSession(createInitialState(settings), CONFIG, 1000);
+}
+
 describe('createInitialState', () => {
-  it('creates the documented defaults', () => {
+  it('creates the documented defaults with no active session', () => {
     const state = createInitialState();
 
     expect(state.version).toBe(1);
@@ -88,7 +110,7 @@ describe('createInitialState', () => {
     expect(state.settings).not.toBe(DEFAULT_SETTINGS);
     expect(state.progress).toEqual({});
     expect(state.history).toEqual([]);
-    expect(state.score).toBe(0);
+    expect(state.session).toBeNull();
     expect(state.calibrations).toEqual({
       desktop: { device: 'desktop', samples: 0, cpsEma: 0 },
       mobile: { device: 'mobile', samples: 0, cpsEma: 0 },
@@ -104,11 +126,132 @@ describe('createInitialState', () => {
   });
 });
 
+describe('startSession', () => {
+  it('resets progress and history and records the session scope', () => {
+    const seeded = recordAttempt(activeState(), makeAttempt({ id: 'seeded' }));
+    expect(Object.keys(seeded.progress)).toHaveLength(1);
+    expect(seeded.history).toHaveLength(1);
+
+    const next = startSession(
+      seeded,
+      {
+        mode: 'weak',
+        generations: [2, 1, 2],
+        spriteVisibility: 'always',
+      },
+      5000,
+    );
+
+    expect(next.progress).toEqual({});
+    expect(next.history).toEqual([]);
+    expect(next.session).toEqual({
+      mode: 'weak',
+      generations: [1, 2],
+      spriteVisibility: 'always',
+      startedAt: 5000,
+      finishedAt: null,
+    });
+  });
+
+  it('persists sprite visibility while keeping the other settings', () => {
+    const settings = {
+      ...DEFAULT_SETTINGS,
+      reactionThresholdMs: 3000,
+      sequentialLength: 7,
+    };
+    const state = createInitialState(settings);
+
+    const next = startSession(
+      state,
+      { ...CONFIG, spriteVisibility: 'silhouette' },
+      10,
+    );
+
+    expect(next.settings.reactionThresholdMs).toBe(3000);
+    expect(next.settings.sequentialLength).toBe(7);
+    expect(next.settings.spriteVisibility).toBe('silhouette');
+  });
+
+  it('keeps calibrations between sessions', () => {
+    const state = createInitialState();
+    state.calibrations.desktop = {
+      device: 'desktop',
+      samples: 2,
+      cpsEma: 5,
+    };
+
+    const next = startSession(state, CONFIG, 10);
+
+    expect(next.calibrations.desktop).toEqual({
+      device: 'desktop',
+      samples: 2,
+      cpsEma: 5,
+    });
+    expect(next.calibrations.mobile).toEqual(DEFAULT_CALIBRATIONS.mobile);
+  });
+
+  it('falls back to Generation 1 for an empty selection', () => {
+    const next = startSession(createInitialState(), {
+      ...CONFIG,
+      generations: [],
+    });
+
+    expect(next.session?.generations).toEqual([1]);
+  });
+});
+
+describe('finishSession', () => {
+  it('marks the session as finished while preserving its start time', () => {
+    const started = startSession(createInitialState(), CONFIG, 100);
+    const finished = finishSession(started, 200);
+
+    expect(finished.session).toEqual({
+      mode: CONFIG.mode,
+      generations: [1],
+      spriteVisibility: CONFIG.spriteVisibility,
+      startedAt: 100,
+      finishedAt: 200,
+    });
+  });
+
+  it('is a no-op without a session or when already finished', () => {
+    const empty = createInitialState();
+    expect(finishSession(empty, 1)).toBe(empty);
+
+    const started = startSession(createInitialState(), CONFIG, 100);
+    const finished = finishSession(started, 200);
+    expect(finishSession(finished, 300)).toBe(finished);
+  });
+});
+
+describe('resetState', () => {
+  it('returns a fresh initial state, optionally with custom settings', () => {
+    expect(resetState()).toEqual(createInitialState());
+
+    const settings = { ...DEFAULT_SETTINGS, reactionThresholdMs: 2500 };
+    expect(resetState(settings)).toEqual(createInitialState(settings));
+    expect(resetState(settings).settings).toEqual(settings);
+  });
+
+  it('clears session progress but keeps settings and calibrations', () => {
+    const state = recordAttempt(activeState(), makeAttempt({ id: 'reset' }));
+    state.calibrations.mobile = { device: 'mobile', samples: 3, cpsEma: 4 };
+
+    const reset = resetState(state);
+
+    expect(reset.progress).toEqual({});
+    expect(reset.history).toEqual([]);
+    expect(reset.session).toBeNull();
+    expect(reset.settings).toEqual(state.settings);
+    expect(reset.calibrations).toEqual(state.calibrations);
+  });
+});
+
 describe('saveState and loadState', () => {
-  it('round-trips state through an in-memory storage', () => {
+  it('round-trips an active session through an in-memory storage', () => {
     const storage = new MemoryStorage();
     const attempt = createAttempt({ ...createParams, id: 'saved', timestamp: 77 });
-    const state = recordAttempt(createInitialState(), attempt);
+    const state = recordAttempt(activeState(), attempt);
 
     expect(saveState(state, storage)).toBe(true);
     expect(storage.getItem(STORAGE_KEY)).not.toBeNull();
@@ -152,6 +295,7 @@ describe('saveState and loadState', () => {
           9999: { seen: 1 },
           0: { seen: 1 },
         },
+        session: VALID_SESSION,
         calibrations: { desktop: { samples: 2, cpsEma: 5 } },
         extraTopLevel: true,
       }),
@@ -165,6 +309,7 @@ describe('saveState and loadState', () => {
     expect(state.settings.spriteVisibility).toBe(
       DEFAULT_SETTINGS.spriteVisibility,
     );
+    expect(state.session).toEqual(VALID_SESSION);
     expect(progress.seen).toBe(7);
     expect(progress.correct).toBe(3);
     expect(progress.incorrect).toBe(0);
@@ -180,16 +325,88 @@ describe('saveState and loadState', () => {
     });
     expect(state.calibrations.mobile).toEqual(DEFAULT_CALIBRATIONS.mobile);
   });
+
+  it('normalizes a persisted session scope', () => {
+    const storage = new MemoryStorage();
+    storage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        session: {
+          mode: 'weak',
+          generations: [2, 2, 0, 10, 1],
+          spriteVisibility: 'always',
+          startedAt: 123.9,
+          finishedAt: 456.9,
+        },
+      }),
+    );
+
+    expect(loadState(storage).session).toEqual({
+      mode: 'weak',
+      generations: [1, 2],
+      spriteVisibility: 'always',
+      startedAt: 123,
+      finishedAt: 456,
+    });
+  });
+
+  it('drops progress and history when there is no valid session', () => {
+    const storage = new MemoryStorage();
+    storage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        progress: { 25: { seen: 1 } },
+        history: [makeAttempt()],
+      }),
+    );
+
+    const state = loadState(storage);
+
+    expect(state.session).toBeNull();
+    expect(state.progress).toEqual({});
+    expect(state.history).toEqual([]);
+  });
+
+  it('drops progress and history when the session is invalid', () => {
+    const invalidSessions = [
+      { ...VALID_SESSION, mode: 'unknown' },
+      { ...VALID_SESSION, spriteVisibility: 'sometimes' },
+      { ...VALID_SESSION, generations: [] },
+      { ...VALID_SESSION, generations: [0, 10] },
+      { ...VALID_SESSION, startedAt: 'yesterday' },
+      { ...VALID_SESSION, finishedAt: 'later' },
+    ];
+
+    for (const session of invalidSessions) {
+      const storage = new MemoryStorage();
+      storage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          version: 1,
+          session,
+          progress: { 25: { seen: 1 } },
+          history: [makeAttempt()],
+        }),
+      );
+
+      const state = loadState(storage);
+      expect(state.session).toBeNull();
+      expect(state.progress).toEqual({});
+      expect(state.history).toEqual([]);
+    }
+  });
 });
 
 describe('exportState and importState', () => {
-  it('round-trips an exported state', () => {
+  it('round-trips an exported session state', () => {
     const attempt = createAttempt({
       ...createParams,
       id: 'exported',
       timestamp: 123,
     });
-    const state = recordAttempt(createInitialState(), attempt);
+    const state = recordAttempt(activeState(), attempt);
     const json = exportState(state);
 
     expect(json).toContain('\n');
@@ -210,13 +427,54 @@ describe('exportState and importState', () => {
       JSON.stringify({ version: 1, progress: [] }),
       JSON.stringify({ version: 1, history: {} }),
       JSON.stringify({ version: 1, calibrations: [] }),
-      JSON.stringify({ version: 1, score: -1 }),
       JSON.stringify({ version: 1, settings: { reactionThresholdMs: 'slow' } }),
+      JSON.stringify({ version: 1, session: { mode: 'unknown' } }),
+      JSON.stringify({
+        version: 1,
+        session: { ...VALID_SESSION, generations: [] },
+      }),
     ];
 
     for (const payload of payloads) {
       expect(() => importState(payload)).toThrow(invalidMessage);
     }
+  });
+
+  it('drops progress and history when an imported state has no session', () => {
+    const imported = importState(
+      JSON.stringify({
+        version: 1,
+        progress: { 25: { seen: 1 } },
+        history: [makeAttempt()],
+      }),
+    );
+
+    expect(imported.session).toBeNull();
+    expect(imported.progress).toEqual({});
+    expect(imported.history).toEqual([]);
+  });
+
+  it('sanitizes an imported session scope', () => {
+    const imported = importState(
+      JSON.stringify({
+        version: 1,
+        session: {
+          mode: 'sequential',
+          generations: [3, 1, 3, 0, 10],
+          spriteVisibility: 'silhouette',
+          startedAt: 10.5,
+          finishedAt: null,
+        },
+      }),
+    );
+
+    expect(imported.session).toEqual({
+      mode: 'sequential',
+      generations: [1, 3],
+      spriteVisibility: 'silhouette',
+      startedAt: 10,
+      finishedAt: null,
+    });
   });
 
   it('clamps out-of-range numeric settings on import', () => {
@@ -296,7 +554,7 @@ describe('exportState and importState', () => {
 
 describe('recordAttempt', () => {
   it('does not mutate its input state', () => {
-    const state = createInitialState();
+    const state = activeState();
     const snapshot = structuredClone(state);
     const next = recordAttempt(state, makeAttempt({ id: 'pure' }));
 
@@ -304,9 +562,10 @@ describe('recordAttempt', () => {
     expect(next).not.toBe(state);
     expect(next.progress).not.toBe(state.progress);
     expect(next.history).not.toBe(state.history);
+    expect(next.session).toBe(state.session);
   });
 
-  it('updates totals, score, history, best reaction, weight and calibration', () => {
+  it('updates totals, history, best reaction, weight and calibration', () => {
     const attempt = createAttempt({
       ...createParams,
       input: 'Pikachu',
@@ -315,7 +574,7 @@ describe('recordAttempt', () => {
       id: 'first',
       timestamp: 111,
     });
-    const next = recordAttempt(createInitialState(), attempt);
+    const next = recordAttempt(activeState(), attempt);
     const progress = next.progress[25];
 
     expect(progress).toMatchObject({
@@ -334,15 +593,15 @@ describe('recordAttempt', () => {
     expect(progress.fastCorrectByDirection['number-to-name']).toBe(1);
     expect(progress.lastReactionSlowByDirection['number-to-name']).toBe(false);
     expect(progress.lastOutcomeByDirection['number-to-name']).toBe('correct');
-    expect(next.score).toBe(100);
     expect(next.history).toEqual([attempt]);
     expect(next.calibrations.desktop.samples).toBe(1);
     expect(next.calibrations.desktop.cpsEma).toBeCloseTo(14, 10);
     expect(next.calibrations.mobile).toEqual(DEFAULT_CALIBRATIONS.mobile);
+    expect((next as unknown as Record<string, unknown>).score).toBeUndefined();
   });
 
   it('keeps the best reaction time and records slow correct attempts', () => {
-    let state = createInitialState();
+    let state = activeState();
     state = recordAttempt(
       state,
       makeAttempt({ id: 'a', reactionMs: 1000, timestamp: 1 }),
@@ -376,7 +635,6 @@ describe('recordAttempt', () => {
     expect(progress.fastCorrectByDirection['number-to-name']).toBe(2);
     expect(progress.lastReactionSlowByDirection['number-to-name']).toBe(true);
     expect(progress.weight).toBeCloseTo(0.49 * 1.15, 10);
-    expect(state.score).toBe(300);
   });
 
   it('records confusions and bumps the weights of both Pokémon', () => {
@@ -390,13 +648,12 @@ describe('recordAttempt', () => {
       timestamp: 10,
     });
 
-    const next = recordAttempt(createInitialState(), attempt);
+    const next = recordAttempt(activeState(), attempt);
 
     expect(next.progress[25].confusions).toEqual({ 26: 1 });
     expect(next.progress[25].weight).toBeCloseTo(1.6, 10);
     expect(next.progress[26].weight).toBeCloseTo(1.6, 10);
     expect(next.progress[26].seen).toBe(0);
-    expect(next.score).toBe(50);
 
     const again = recordAttempt(next, { ...attempt, id: 'confusion-2' });
     expect(again.progress[25].confusions).toEqual({ 26: 2 });
@@ -405,7 +662,7 @@ describe('recordAttempt', () => {
   });
 
   it('updates calibration only for valid writing samples', () => {
-    const state = createInitialState();
+    const state = activeState();
 
     const tooShort = recordAttempt(
       state,
@@ -447,7 +704,7 @@ describe('recordAttempt', () => {
 
   it('stores null last-slow for skipped attempts and the boolean for real ones', () => {
     const skipped = recordAttempt(
-      createInitialState(),
+      activeState(),
       makeAttempt({
         id: 'skip',
         input: '',
@@ -464,7 +721,7 @@ describe('recordAttempt', () => {
     ).toBeNull();
 
     const slow = recordAttempt(
-      createInitialState(),
+      activeState(),
       makeAttempt({ id: 'slow', reactionSlow: true }),
     );
     expect(
@@ -472,7 +729,7 @@ describe('recordAttempt', () => {
     ).toBe(true);
 
     const fast = recordAttempt(
-      createInitialState(),
+      activeState(),
       makeAttempt({ id: 'fast', reactionSlow: false }),
     );
     expect(
@@ -482,7 +739,7 @@ describe('recordAttempt', () => {
 
   it('does not record timing or slow samples for empty or whitespace input', () => {
     const empty = recordAttempt(
-      createInitialState(),
+      activeState(),
       makeAttempt({
         id: 'skip-empty',
         input: '',
@@ -510,11 +767,11 @@ describe('recordAttempt', () => {
     expect(emptyProgress.slow).toBe(0);
     expect(emptyProgress.weight).toBeCloseTo(3, 10);
     expect(empty.calibrations.desktop.samples).toBe(0);
-    expect(computeStats(empty).averageReactionMs).toBeNull();
-    expect(computeStats(empty).averageWritingMs).toBeNull();
+    expect(computeStats(empty.progress, [25]).averageReactionMs).toBeNull();
+    expect(computeStats(empty.progress, [25]).averageWritingMs).toBeNull();
 
     const whitespace = recordAttempt(
-      createInitialState(),
+      activeState(),
       makeAttempt({
         id: 'skip-whitespace',
         input: '   ',
@@ -543,7 +800,7 @@ describe('recordAttempt', () => {
 
   it('still records timing samples for real input', () => {
     const next = recordAttempt(
-      createInitialState(),
+      activeState(),
       makeAttempt({
         id: 'real',
         input: 'Pikachu',
@@ -562,12 +819,12 @@ describe('recordAttempt', () => {
     expect(progress.writingCount).toBe(1);
     expect(progress.writingTotalMs).toBe(800);
     expect(progress.slow).toBe(1);
-    expect(computeStats(next).averageReactionMs).toBe(1200);
-    expect(computeStats(next).averageWritingMs).toBe(800);
+    expect(computeStats(next.progress, [25]).averageReactionMs).toBe(1200);
+    expect(computeStats(next.progress, [25]).averageWritingMs).toBe(800);
   });
 
   it('caps history at 2000 entries', () => {
-    let state: AppState = createInitialState();
+    let state = activeState();
     for (let index = 0; index < 2001; index += 1) {
       state = recordAttempt(
         state,
@@ -661,16 +918,6 @@ describe('createAttempt', () => {
 
     expect(typeof attempt.id).toBe('string');
     expect(attempt.id.length).toBeGreaterThan(0);
-  });
-});
-
-describe('resetState', () => {
-  it('returns a fresh initial state, optionally with custom settings', () => {
-    expect(resetState()).toEqual(createInitialState());
-
-    const settings = { ...DEFAULT_SETTINGS, reactionThresholdMs: 2500 };
-    expect(resetState(settings)).toEqual(createInitialState(settings));
-    expect(resetState(settings).settings).toEqual(settings);
   });
 });
 

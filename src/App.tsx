@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { AppState, DeviceType } from './types';
 import { detectDeviceType } from './lib/timing';
-import { loadState, saveState } from './lib/storage';
 import {
-  createSessionConfig,
-  sessionPool,
-  weakPool,
-  type SessionConfig,
-} from './lib/session';
+  finishSession,
+  loadState,
+  saveState,
+  startSession,
+} from './lib/storage';
+import type { SessionConfig } from './lib/session';
 import SetupScreen from './components/SetupScreen';
 import GameScreen from './components/GameScreen';
 import StatsScreen from './components/StatsScreen';
@@ -15,17 +15,9 @@ import SettingsScreen from './components/SettingsScreen';
 
 type Screen = 'setup' | 'game' | 'stats' | 'settings';
 
-interface ActiveSession {
-  config: SessionConfig;
-}
-
 export default function App() {
   const [state, setState] = useState<AppState>(() => loadState());
   const [screen, setScreen] = useState<Screen>('setup');
-  const [config, setConfig] = useState<SessionConfig>(() =>
-    createSessionConfig(state.settings.spriteVisibility),
-  );
-  const [session, setSession] = useState<ActiveSession | null>(null);
   const [device] = useState<DeviceType>(() => detectDeviceType());
   const [saveWarning, setSaveWarning] = useState(false);
 
@@ -37,50 +29,36 @@ export default function App() {
     }
   }, [state]);
 
-  useEffect(() => {
-    setConfig((previous) =>
-      previous.spriteVisibility === state.settings.spriteVisibility
-        ? previous
-        : {
-            ...previous,
-            spriteVisibility: state.settings.spriteVisibility,
-          },
-    );
-  }, [state.settings.spriteVisibility]);
+  const sessionConfig = useMemo<SessionConfig | null>(() => {
+    if (!state.session) return null;
+    return {
+      mode: state.session.mode,
+      generations: state.session.generations,
+      spriteVisibility: state.session.spriteVisibility,
+    };
+  }, [state.session]);
 
-  const rangePool = useMemo(() => sessionPool(config), [config]);
-  const pool = useMemo(
-    () =>
-      config.mode === 'weak'
-        ? weakPool(rangePool, state.progress)
-        : rangePool,
-    [config.mode, rangePool, state.progress],
-  );
-
-  function handleStart() {
-    if (pool.length === 0) {
-      return;
-    }
-
-    setState((previous) =>
-      previous.settings.spriteVisibility === config.spriteVisibility
-        ? previous
-        : {
-            ...previous,
-            settings: {
-              ...previous.settings,
-              spriteVisibility: config.spriteVisibility,
-            },
-          },
-    );
-    setSession({ config });
+  function handleStart(config: SessionConfig) {
+    setState((previous) => startSession(previous, config));
     setScreen('game');
+  }
+
+  function handleEndSession() {
+    setState((previous) => finishSession(previous));
+    setScreen('stats');
+  }
+
+  function handleSessionFinished() {
+    setState((previous) => finishSession(previous));
   }
 
   const trainingActive = screen === 'setup' || screen === 'game';
 
   return (
-    <div className="app" data-device={device}>
+    <div
+      className={`app${screen === 'game' ? ' app--in-game' : ''}`}
+      data-device={device}
+    >
       <a className="skip-link" href="#main">
         Saltar al contenido
       </a>
@@ -109,15 +87,6 @@ export default function App() {
               <p className="app-brand__title">Pokédex Speed Trainer</p>
               <p className="app-brand__subtitle">Terminal de entrenamiento</p>
             </div>
-          </div>
-          <div
-            className="app-header__score"
-            aria-label={`Puntuación total: ${state.score}`}
-          >
-            <span className="app-header__score-label">Puntuación</span>
-            <strong className="app-header__score-value">
-              {state.score.toLocaleString('es-ES')}
-            </strong>
           </div>
         </div>
         <nav className="app-nav" aria-label="Navegación principal">
@@ -149,14 +118,16 @@ export default function App() {
       </header>
 
       <main className="app-main" id="main">
-        {screen === 'game' && session ? (
+        {screen === 'game' && sessionConfig ? (
           <GameScreen
             state={state}
             onStateChange={setState}
             device={device}
-            config={session.config}
+            config={sessionConfig}
             onExit={() => setScreen('setup')}
-            onShowStats={() => setScreen('stats')}
+            onShowStats={handleEndSession}
+            onEndSession={handleEndSession}
+            onSessionFinished={handleSessionFinished}
           />
         ) : screen === 'stats' ? (
           <StatsScreen state={state} onExit={() => setScreen('setup')} />
@@ -168,10 +139,8 @@ export default function App() {
           />
         ) : (
           <SetupScreen
-            config={config}
-            rangePool={rangePool}
-            pool={pool}
-            onConfigChange={setConfig}
+            initialConfig={sessionConfig}
+            initialSpriteVisibility={state.settings.spriteVisibility}
             onStart={handleStart}
           />
         )}

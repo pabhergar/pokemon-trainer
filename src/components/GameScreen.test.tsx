@@ -10,9 +10,9 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useEffect, useState } from 'react';
-import type { AppState } from '../types';
+import type { AppState, PokemonProgress } from '../types';
 import type { SessionConfig } from '../lib/session';
-import { createInitialState } from '../lib/storage';
+import { createInitialState, createProgress, startSession } from '../lib/storage';
 import GameScreen from './GameScreen';
 
 vi.mock('../data', () => {
@@ -30,9 +30,6 @@ vi.mock('../data', () => {
     getPokemonName: (id: number) => byId.get(id),
     loadGeneration: vi.fn(),
     loadGenerations: vi.fn(),
-    loadAllGenerations: vi.fn(),
-    indexById: (pokemon: typeof names) =>
-      new Map(pokemon.map((entry) => [entry.id, entry])),
   };
 });
 
@@ -57,33 +54,57 @@ vi.mock('./useSpriteMap', () => {
 
 const CONFIG: SessionConfig = {
   mode: 'name-to-number',
-  ranges: [
-    {
-      key: 'custom-25-26',
-      from: 25,
-      to: 26,
-      label: '#0025–#0026',
-      kind: 'custom',
-    },
-    {
-      key: 'custom-58-59',
-      from: 58,
-      to: 59,
-      label: '#0058–#0059',
-      kind: 'custom',
-    },
-  ],
+  generations: [1],
   spriteVisibility: 'feedback',
 };
 
+const WEAK_CONFIG: SessionConfig = {
+  ...CONFIG,
+  mode: 'weak',
+};
+
+/**
+ * Asserts that no score UI is present. Patterns are anchored/exact so the
+ * legitimate "Puntos débiles" mode label cannot produce a false positive.
+ */
+function expectNoScoreUi(scope: HTMLElement = document.body) {
+  expect(within(scope).queryByTestId('score')).toBeNull();
+  expect(scope.querySelector('[class*="score"]')).toBeNull();
+  expect(within(scope).queryByText(/^puntuaci[oó]n/i)).toBeNull();
+  expect(within(scope).queryByText(/^puntos$/i)).toBeNull();
+  expect(
+    within(scope).queryByRole('heading', { name: /^puntuaci[oó]n/i }),
+  ).toBeNull();
+}
+
+function masteredProgress(): PokemonProgress {
+  return {
+    ...createProgress(),
+    seen: 2,
+    correct: 2,
+    fastCorrectByDirection: { 'number-to-name': 1, 'name-to-number': 1 },
+    lastOutcomeByDirection: {
+      'number-to-name': 'correct',
+      'name-to-number': 'correct',
+    },
+    lastReactionSlowByDirection: {
+      'number-to-name': false,
+      'name-to-number': false,
+    },
+  };
+}
+
 interface HarnessProps {
   config: SessionConfig;
+  initialState?: AppState;
   onState?: (state: AppState) => void;
 }
 
 /** Holds the real AppState and re-renders exactly like App does. */
-function Harness({ config, onState }: HarnessProps) {
-  const [state, setState] = useState<AppState>(() => createInitialState());
+function Harness({ config, initialState, onState }: HarnessProps) {
+  const [state, setState] = useState<AppState>(
+    () => initialState ?? startSession(createInitialState(), config),
+  );
 
   useEffect(() => {
     onState?.(state);
@@ -96,23 +117,29 @@ function Harness({ config, onState }: HarnessProps) {
       device="desktop"
       config={config}
       onExit={() => {}}
+      onEndSession={() => {}}
+      onSessionFinished={() => {}}
     />
   );
 }
 
-function renderGame() {
-  let latest = createInitialState();
+function renderGame(config: SessionConfig = CONFIG, initialState?: AppState) {
+  let latest = initialState ?? startSession(createInitialState(), config);
   const onState = (state: AppState) => {
     latest = state;
   };
 
-  render(<Harness config={CONFIG} onState={onState} />);
+  render(<Harness config={config} initialState={initialState} onState={onState} />);
 
   return { getState: () => latest };
 }
 
 async function waitForQuestion() {
   await screen.findByLabelText('Escribe el número');
+}
+
+async function waitForNameQuestion() {
+  await screen.findByLabelText('Escribe el nombre');
 }
 
 async function advanceClock(ms = 10) {
@@ -122,12 +149,16 @@ async function advanceClock(ms = 10) {
 }
 
 function answer(value: string) {
-  const input = screen.getByLabelText('Escribe el número') as HTMLInputElement;
+  const input = screen.getByLabelText(
+    /Escribe el (número|nombre)/,
+  ) as HTMLInputElement;
   fireEvent.change(input, { target: { value } });
 }
 
 function submit() {
-  const input = screen.getByLabelText('Escribe el número') as HTMLInputElement;
+  const input = screen.getByLabelText(
+    /Escribe el (número|nombre)/,
+  ) as HTMLInputElement;
   fireEvent.submit(input.closest('form') as HTMLFormElement);
 }
 
@@ -159,7 +190,7 @@ describe('GameScreen answer field', () => {
   });
 
   it('announces the current stimulus in a polite live region', async () => {
-    const { container } = render((<Harness config={CONFIG} />));
+    const { container } = render(<Harness config={CONFIG} />);
 
     await waitForQuestion();
 
@@ -197,14 +228,14 @@ describe('GameScreen submit flow', () => {
     });
     expect(attempt.reactionMs).toBeGreaterThan(0);
     expect(attempt.writingMs).toBeGreaterThanOrEqual(0);
-    expect(attempt.points).toBeGreaterThan(0);
-    expect(state.score).toBe(attempt.points);
 
     const feedback = feedbackTitle.closest('section') as HTMLElement;
-    expect(within(feedback).getByText('Puntos')).toBeTruthy();
+    expect(within(feedback).getByText('Pokémon')).toBeTruthy();
     expect(within(feedback).getByText('Reacción')).toBeTruthy();
     expect(within(feedback).getByText('Escritura')).toBeTruthy();
-    expect(within(feedback).getByText(String(attempt.points))).toBeTruthy();
+    expect(within(feedback).getByRole('button', { name: 'Siguiente' })).toBeTruthy();
+    expect(within(feedback).getByRole('button', { name: 'Terminar' })).toBeTruthy();
+    expectNoScoreUi(feedback);
   });
 
   it('reports a confusion with delta and comparison text for a nearby number', async () => {
@@ -226,6 +257,7 @@ describe('GameScreen submit flow', () => {
     expect(screen.getByText('Δ = 1')).toBeTruthy();
     expect(screen.getByText('Tu respuesta')).toBeTruthy();
     expect(screen.getByText('Correcto')).toBeTruthy();
+    expectNoScoreUi();
   });
 
   it('records a skip with empty input and no timing samples', async () => {
@@ -298,9 +330,7 @@ describe('GameScreen submit flow', () => {
     const nextButton = await screen.findByRole('button', {
       name: 'Siguiente',
     });
-    await waitFor(() =>
-      expect(document.activeElement).toBe(nextButton),
-    );
+    await waitFor(() => expect(document.activeElement).toBe(nextButton));
     await waitFor(() => expect(getState().history).toHaveLength(1));
 
     fireEvent.click(nextButton);
@@ -315,5 +345,47 @@ describe('GameScreen submit flow', () => {
 
     await screen.findByRole('heading', { name: 'Correcto' });
     await waitFor(() => expect(getState().history).toHaveLength(2));
+  });
+});
+
+describe('GameScreen weak mode', () => {
+  it('shows the blank-session fallback note and trains the full pool', async () => {
+    const { getState } = renderGame(WEAK_CONFIG);
+
+    await waitForNameQuestion();
+    const fallbackNote = screen.getByText(
+      /Aún no hay puntos débiles en esta sesión; se entrena toda la selección/,
+    );
+    expect(fallbackNote).toBeTruthy();
+    expect(fallbackNote.tagName).toBe('P');
+    expect(fallbackNote.getAttribute('role')).toBe('status');
+    expect(screen.queryByText(/Sesión completada/)).toBeNull();
+
+    await advanceClock();
+    answer('Pikachu');
+    submit();
+
+    await screen.findByRole('heading', { name: 'Correcto' });
+    await waitFor(() => expect(getState().history).toHaveLength(1));
+    expect(getState().history[0].pokemonId).toBe(25);
+  });
+
+  it('completes empty when progress exists but there are no weak points', async () => {
+    const base = startSession(createInitialState(), WEAK_CONFIG);
+    const progress: Record<number, PokemonProgress> = {
+      25: masteredProgress(),
+      26: masteredProgress(),
+      58: masteredProgress(),
+      59: masteredProgress(),
+    };
+    const state = { ...base, progress };
+
+    renderGame(WEAK_CONFIG, state);
+
+    await screen.findByRole('heading', {
+      name: 'No hay puntos débiles en esta sesión',
+    });
+    expect(screen.queryByLabelText(/Escribe el nombre/)).toBeNull();
+    expect(screen.queryByText(/Aún no hay puntos débiles/)).toBeNull();
   });
 });

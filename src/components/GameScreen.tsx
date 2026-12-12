@@ -17,10 +17,12 @@ import {
   buildSequentialIds,
   directionForMode,
   sessionPool,
+  sessionScopeLabel,
   weakPool,
   type SessionConfig,
 } from '../lib/session';
 import { chooseNext } from '../lib/srs';
+import { computeStats } from '../lib/stats';
 import { createAttempt, recordAttempt } from '../lib/storage';
 import {
   reactionOfFirstInput,
@@ -56,7 +58,6 @@ const EMPTY_SESSION: SessionTotals = {
   correct: 0,
   reactionTotalMs: 0,
   reactionCount: 0,
-  points: 0,
 };
 
 export interface GameScreenProps {
@@ -66,6 +67,10 @@ export interface GameScreenProps {
   config: SessionConfig;
   onExit: () => void;
   onShowStats?: () => void;
+  /** Ends the session immediately, e.g. from the HUD "Terminar" button. */
+  onEndSession?: () => void;
+  /** Marks the session as finished without leaving the summary. */
+  onSessionFinished?: () => void;
 }
 
 export default function GameScreen({
@@ -75,13 +80,24 @@ export default function GameScreen({
   config,
   onExit,
   onShowStats,
+  onEndSession,
+  onSessionFinished,
 }: GameScreenProps) {
-  const pool = useMemo(() => {
-    const rangePool = sessionPool(config);
-    return config.mode === 'weak'
-      ? weakPool(rangePool, state.progress)
-      : rangePool;
-  }, [config, state.progress]);
+  const sessionPoolIds = useMemo(() => sessionPool(config), [config]);
+  const weakPoints = useMemo(
+    () => weakPool(sessionPoolIds, state.progress),
+    [sessionPoolIds, state.progress],
+  );
+  const hasSessionProgress = Object.keys(state.progress).length > 0;
+  const weakFallback =
+    config.mode === 'weak' && !hasSessionProgress;
+  const pool =
+    config.mode === 'weak' && !weakFallback ? weakPoints : sessionPoolIds;
+
+  const summaryStats = useMemo(
+    () => computeStats(state.progress, sessionPoolIds.map((pokemon) => pokemon.id)),
+    [sessionPoolIds, state.progress],
+  );
 
   const poolGenerations = useMemo(
     () => [...new Set(pool.map((pokemon) => pokemon.generation))],
@@ -107,6 +123,7 @@ export default function GameScreen({
   const reactionEndRef = useRef<number | null>(null);
   const writingStartRef = useRef<number | null>(null);
   const startedTokenRef = useRef<number | null>(null);
+  const finishedNotifiedRef = useRef(false);
 
   const createQuestion = useCallback((): TrainingQuestion | null => {
     if (pool.length === 0) return null;
@@ -271,6 +288,9 @@ export default function GameScreen({
   ) {
     if (!question || feedback) return;
 
+    // Close the mobile keyboard as soon as the answer is submitted.
+    inputRef.current?.blur();
+
     const now = performance.now();
     const startedAt = questionStartRef.current;
     const reactionEndAt = reactionEndRef.current ?? now;
@@ -338,7 +358,6 @@ export default function GameScreen({
         previous.reactionTotalMs +
         (countsReaction ? attempt.reactionMs : 0),
       reactionCount: previous.reactionCount + (countsReaction ? 1 : 0),
-      points: previous.points + attempt.points,
     }));
     setFeedback({
       attempt,
@@ -409,14 +428,23 @@ export default function GameScreen({
     : '';
   const isEmpty =
     !finished && question === null && feedback === null && pool.length === 0;
+  const sessionOver = finished || isEmpty;
 
-  if (finished || isEmpty) {
+  useEffect(() => {
+    if (!sessionOver || finishedNotifiedRef.current) return;
+    finishedNotifiedRef.current = true;
+    onSessionFinished?.();
+  }, [onSessionFinished, sessionOver]);
+
+  if (sessionOver) {
     return (
-      <div className="screen game-screen">
+      <div className="screen game-screen game-screen--summary">
         <GameSummary
           variant={finished && session.attempts > 0 ? 'finished' : 'empty'}
           session={session}
-          score={state.score}
+          scopeLabel={sessionScopeLabel(config.generations)}
+          poolSize={summaryStats.poolSize}
+          masteredPercent={summaryStats.masteredPercent}
           onExit={onExit}
           onShowStats={onShowStats}
         />
@@ -425,20 +453,31 @@ export default function GameScreen({
   }
 
   return (
-    <section className="screen game-screen" aria-labelledby="game-title">
+    <section
+      className={`screen game-screen${
+        feedback ? ' game-screen--feedback' : ' game-screen--question'
+      }`}
+      aria-labelledby="game-title"
+    >
       <div className="visually-hidden" aria-live="polite" aria-atomic="true">
         {stimulusAnnouncement}
       </div>
 
       <SessionHud
         mode={config.mode}
-        poolSize={pool.length}
+        generations={config.generations}
         questionNumber={questionNumber}
         session={session}
-        score={state.score}
         series={question?.series}
-        onExit={onExit}
+        onExit={onEndSession ?? onExit}
       />
+
+      {weakFallback && (
+        <p className="weak-fallback-note" role="status">
+          Aún no hay puntos débiles en esta sesión; se entrena toda la
+          selección.
+        </p>
+      )}
 
       {question && !waitingForSprite && (
         <DualTimer
@@ -463,7 +502,7 @@ export default function GameScreen({
           sprites={sprites}
           nextButtonRef={nextButtonRef}
           onNext={handleNext}
-          onFinish={onExit}
+          onFinish={onEndSession ?? onExit}
         />
       ) : (
         <QuestionCard
@@ -476,6 +515,7 @@ export default function GameScreen({
           onSubmit={handleSubmit}
           onSkip={handleSkip}
           onEscape={handleSkip}
+          onFinish={onEndSession ?? onExit}
         />
       )}
     </section>

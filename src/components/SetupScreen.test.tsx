@@ -1,44 +1,14 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useMemo, useState } from 'react';
 import type { SessionConfig } from '../lib/session';
-import { sessionPool } from '../lib/session';
 import SetupScreen from './SetupScreen';
 
 const INITIAL_CONFIG: SessionConfig = {
   mode: 'number-to-name',
-  ranges: [
-    {
-      key: 'custom-1-10',
-      from: 1,
-      to: 10,
-      label: '#0001–#0010',
-      kind: 'custom',
-    },
-  ],
-  spriteVisibility: 'feedback',
+  generations: [1],
+  spriteVisibility: 'silhouette',
 };
-
-interface SetupHarnessProps {
-  onStart: () => void;
-}
-
-/** Controlled SetupScreen, mirroring how App owns the session config. */
-function SetupHarness({ onStart }: SetupHarnessProps) {
-  const [config, setConfig] = useState<SessionConfig>(INITIAL_CONFIG);
-  const rangePool = useMemo(() => sessionPool(config), [config]);
-
-  return (
-    <SetupScreen
-      config={config}
-      rangePool={rangePool}
-      pool={rangePool}
-      onConfigChange={setConfig}
-      onStart={onStart}
-    />
-  );
-}
 
 afterEach(cleanup);
 
@@ -56,7 +26,8 @@ function pressEnter(element: HTMLElement): boolean {
   if (
     notPrevented &&
     element instanceof HTMLButtonElement &&
-    element.type === 'submit'
+    element.type === 'submit' &&
+    !element.disabled
   ) {
     fireEvent.click(element);
   }
@@ -64,80 +35,124 @@ function pressEnter(element: HTMLElement): boolean {
   return notPrevented;
 }
 
-function fillCustomRange(from: string, to: string) {
-  fireEvent.change(screen.getByLabelText('Desde'), {
-    target: { value: from },
-  });
-  fireEvent.change(screen.getByLabelText('Hasta'), {
-    target: { value: to },
-  });
+function renderSetup(overrides: Partial<SessionConfig> = {}) {
+  const onStart = vi.fn();
+  const config: SessionConfig = { ...INITIAL_CONFIG, ...overrides };
+
+  render(<SetupScreen initialConfig={config} onStart={onStart} />);
+
+  return { onStart };
 }
 
-describe('SetupScreen custom range Enter handling', () => {
-  it('adds a range from Enter in Desde without starting the session', () => {
-    const onStart = vi.fn();
-    render(<SetupHarness onStart={onStart} />);
+function generationButton(generation: number): HTMLButtonElement {
+  return screen.getByRole('button', {
+    name: new RegExp(`Generación ${generation}\\b`),
+  }) as HTMLButtonElement;
+}
 
-    fillCustomRange('25', '26');
-    const notPrevented = pressEnter(screen.getByLabelText('Desde'));
+describe('SetupScreen generations', () => {
+  it('multi-selects Gen 1 + Gen 2 and starts with the selected scope', () => {
+    const { onStart } = renderSetup();
 
-    expect(notPrevented).toBe(false);
-    expect(onStart).not.toHaveBeenCalled();
+    fireEvent.click(generationButton(2));
+
+    expect(generationButton(1).getAttribute('aria-pressed')).toBe('true');
+    expect(generationButton(2).getAttribute('aria-pressed')).toBe('true');
     expect(
-      screen.getByRole('button', { name: 'Quitar #0025–#0026' }),
+      screen.getByText(/251 Pokémon únicos/),
     ).toBeTruthy();
+    expect(screen.getByText('Generaciones 1–2')).toBeTruthy();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Empezar entrenamiento' }),
+    );
+
+    expect(onStart).toHaveBeenCalledTimes(1);
+    expect(onStart).toHaveBeenCalledWith({
+      mode: 'number-to-name',
+      generations: [1, 2],
+      spriteVisibility: 'silhouette',
+    });
   });
 
-  it('adds a range from Enter in Hasta without starting the session', () => {
-    const onStart = vi.fn();
-    render(<SetupHarness onStart={onStart} />);
+  it('selects every generation with "Todas" and clears with "Limpiar"', () => {
+    const { onStart } = renderSetup();
 
-    fillCustomRange('58', '59');
-    const notPrevented = pressEnter(screen.getByLabelText('Hasta'));
+    fireEvent.click(screen.getByRole('button', { name: 'Todas' }));
 
-    expect(notPrevented).toBe(false);
+    expect(screen.getByText('Generaciones 1–9')).toBeTruthy();
+    expect(screen.getByText(/1025 Pokémon únicos/)).toBeTruthy();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Empezar entrenamiento' }),
+    );
+    expect(onStart).toHaveBeenCalledWith({
+      mode: 'number-to-name',
+      generations: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+      spriteVisibility: 'silhouette',
+    });
+
+    onStart.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar' }));
+
+    expect(screen.getByText('Ninguna generación seleccionada.')).toBeTruthy();
+    expect(generationButton(1).getAttribute('aria-pressed')).toBe('false');
+
+    const startButton = screen.getByRole('button', {
+      name: 'Empezar entrenamiento',
+    }) as HTMLButtonElement;
+    expect(startButton.disabled).toBe(true);
+
+    pressEnter(startButton);
     expect(onStart).not.toHaveBeenCalled();
-    expect(
-      screen.getByRole('button', { name: 'Quitar #0058–#0059' }),
-    ).toBeTruthy();
   });
 
-  it('shows an error and does not start for invalid ranges', () => {
-    const onStart = vi.fn();
-    render(<SetupHarness onStart={onStart} />);
+  it('emits the selected mode and sprite visibility', () => {
+    const { onStart } = renderSetup({
+      mode: 'number-to-name',
+      spriteVisibility: 'feedback',
+    });
 
-    const cases = [
-      {
-        from: '',
-        to: '25',
-        message: 'Introduce un número entero en ambos campos.',
-      },
-      {
-        from: '59',
-        to: '25',
-        message: 'El ID «Desde» no puede ser mayor que «Hasta».',
-      },
-      {
-        from: '1',
-        to: '2000',
-        message: 'Los IDs deben estar entre 1 y 1025.',
-      },
-    ];
+    fireEvent.click(screen.getByRole('radio', { name: /Puntos débiles/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Siempre visible/ }));
+    fireEvent.click(generationButton(3));
 
-    for (const entry of cases) {
-      fillCustomRange(entry.from, entry.to);
-      pressEnter(screen.getByLabelText('Desde'));
+    expect(
+      screen.getByText(
+        /El repaso de puntos débiles usa solo los intentos de esta sesión/,
+      ),
+    ).toBeTruthy();
 
-      expect(screen.getByRole('alert').textContent).toContain(entry.message);
-      expect(onStart).not.toHaveBeenCalled();
-    }
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Empezar entrenamiento' }),
+    );
+
+    expect(onStart).toHaveBeenCalledWith({
+      mode: 'weak',
+      generations: [1, 3],
+      spriteVisibility: 'always',
+    });
+  });
+});
+
+describe('SetupScreen session scope note', () => {
+  it('explains that mastery is scoped to the session and selected generations', () => {
+    renderSetup();
+
+    expect(
+      screen.getByText(
+        /El dominio se mide solo en esta sesión y se reinicia al empezar otra/,
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/se calcula para las generaciones elegidas/),
+    ).toBeTruthy();
   });
 });
 
 describe('SetupScreen start button', () => {
   it('starts the session when Enter activates the submit button', () => {
-    const onStart = vi.fn();
-    render(<SetupHarness onStart={onStart} />);
+    const { onStart } = renderSetup();
 
     const startButton = screen.getByRole('button', {
       name: 'Empezar entrenamiento',
@@ -148,5 +163,10 @@ describe('SetupScreen start button', () => {
 
     expect(notPrevented).toBe(true);
     expect(onStart).toHaveBeenCalledTimes(1);
+    expect(onStart).toHaveBeenCalledWith({
+      mode: 'number-to-name',
+      generations: [1],
+      spriteVisibility: 'silhouette',
+    });
   });
 });

@@ -1,11 +1,13 @@
-import type {
-  GameMode,
-  PokemonName,
-  SpriteVisibility,
-} from '../types';
-import type { RangeSelection, SessionConfig } from '../lib/session';
-import { formatRange } from '../lib/display';
-import RangeSelector from './RangeSelector';
+import { useState } from 'react';
+import { GENERATIONS } from '../data/generations';
+import type { GameMode, SpriteVisibility } from '../types';
+import {
+  DEFAULT_SESSION_CONFIG,
+  normalizeGenerations,
+  sessionScopeLabel,
+  type SessionConfig,
+} from '../lib/session';
+import GenerationSelector from './GenerationSelector';
 
 interface ModeOption {
   value: GameMode;
@@ -37,7 +39,8 @@ const MODE_OPTIONS: readonly ModeOption[] = [
   {
     value: 'weak',
     title: 'Puntos débiles',
-    description: 'Solo Pokémon ya vistos que todavía no dominas.',
+    description:
+      'Solo Pokémon con puntos débiles de esta sesión; si aún no hay intentos, se entrena toda la selección.',
   },
 ];
 
@@ -66,36 +69,41 @@ const SPRITE_OPTIONS: readonly SpriteOption[] = [
 ];
 
 export interface SetupScreenProps {
-  config: SessionConfig;
-  /** Union of the selected ranges, before weak-mode filtering. */
-  rangePool: PokemonName[];
-  /** Effective pool for the chosen mode (weak mode may filter it). */
-  pool: PokemonName[];
-  onConfigChange: (config: SessionConfig) => void;
-  onStart: () => void;
+  initialConfig?: SessionConfig | null;
+  initialSpriteVisibility?: SpriteVisibility;
+  onStart: (config: SessionConfig) => void;
 }
 
 export default function SetupScreen({
-  config,
-  rangePool,
-  pool,
-  onConfigChange,
+  initialConfig,
+  initialSpriteVisibility,
   onStart,
 }: SetupScreenProps) {
-  const canStart = pool.length > 0;
-  const first = rangePool[0];
-  const last = rangePool[rangePool.length - 1];
+  const [mode, setMode] = useState<GameMode>(
+    initialConfig?.mode ?? DEFAULT_SESSION_CONFIG.mode,
+  );
+  const [generations, setGenerations] = useState<number[]>(
+    initialConfig?.generations ?? DEFAULT_SESSION_CONFIG.generations,
+  );
+  const [spriteVisibility, setSpriteVisibility] = useState<SpriteVisibility>(
+    initialConfig?.spriteVisibility ??
+      initialSpriteVisibility ??
+      DEFAULT_SESSION_CONFIG.spriteVisibility,
+  );
 
-  function updateMode(mode: GameMode) {
-    onConfigChange({ ...config, mode });
-  }
+  const selectedGenerations = normalizeGenerations(generations);
+  const canStart = selectedGenerations.length > 0;
+  const selectedCount = GENERATIONS.filter((generation) =>
+    selectedGenerations.includes(generation.gen),
+  ).reduce((total, generation) => total + generation.count, 0);
 
-  function updateRanges(ranges: RangeSelection[]) {
-    onConfigChange({ ...config, ranges });
-  }
-
-  function updateSpriteVisibility(spriteVisibility: SpriteVisibility) {
-    onConfigChange({ ...config, spriteVisibility });
+  function handleSubmit() {
+    if (!canStart) return;
+    onStart({
+      mode,
+      generations: selectedGenerations,
+      spriteVisibility,
+    });
   }
 
   return (
@@ -104,17 +112,19 @@ export default function SetupScreen({
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        if (canStart) {
-          onStart();
-        }
+        handleSubmit();
       }}
     >
       <div className="screen-heading">
         <p className="eyebrow">Configuración de sesión</p>
         <h1>Entrena tu Pokédex</h1>
         <p className="screen-heading__lead">
-          Elige el modo, el rango y la visibilidad de los sprites. La partida
-          empezará con un pool ordenado por número.
+          Elige el modo, las generaciones y la visibilidad de los sprites. La
+          sesión empezará con un pool ordenado por número.
+        </p>
+        <p className="hint">
+          El dominio se mide solo en esta sesión y se reinicia al empezar otra;
+          se calcula para las generaciones elegidas.
         </p>
       </div>
 
@@ -122,7 +132,7 @@ export default function SetupScreen({
         <legend className="panel__legend">Modo de entrenamiento</legend>
         <div className="mode-grid">
           {MODE_OPTIONS.map((option) => {
-            const selected = config.mode === option.value;
+            const selected = mode === option.value;
             return (
               <label
                 key={option.value}
@@ -134,7 +144,7 @@ export default function SetupScreen({
                   name="game-mode"
                   value={option.value}
                   checked={selected}
-                  onChange={() => updateMode(option.value)}
+                  onChange={() => setMode(option.value)}
                 />
                 <span className="mode-card__title">{option.title}</span>
                 <span className="mode-card__desc">{option.description}</span>
@@ -144,13 +154,13 @@ export default function SetupScreen({
         </div>
       </fieldset>
 
-      <RangeSelector ranges={config.ranges} onChange={updateRanges} />
+      <GenerationSelector value={generations} onChange={setGenerations} />
 
       <fieldset className="panel sprite-panel">
         <legend className="panel__legend">Visibilidad de los sprites</legend>
         <div className="sprite-options">
           {SPRITE_OPTIONS.map((option) => {
-            const selected = config.spriteVisibility === option.value;
+            const selected = spriteVisibility === option.value;
             return (
               <label
                 key={option.value}
@@ -161,7 +171,7 @@ export default function SetupScreen({
                   name="sprite-visibility"
                   value={option.value}
                   checked={selected}
-                  onChange={() => updateSpriteVisibility(option.value)}
+                  onChange={() => setSpriteVisibility(option.value)}
                 />
                 <span className="sprite-option__text">
                   <span className="sprite-option__title">{option.title}</span>
@@ -175,13 +185,10 @@ export default function SetupScreen({
         </div>
       </fieldset>
 
-      {config.mode === 'weak' && (
+      {mode === 'weak' && (
         <p className="hint" role="status">
-          El repaso de puntos débiles filtra automáticamente los Pokémon vistos
-          que aún no dominas.
-          {pool.length === 0
-            ? ' Ahora mismo no hay Pokémon débiles en esta selección.'
-            : ` Hay ${pool.length} Pokémon débiles en esta selección.`}
+          El repaso de puntos débiles usa solo los intentos de esta sesión. Si
+          aún no hay puntos débiles, se entrena toda la selección.
         </p>
       )}
 
@@ -193,17 +200,12 @@ export default function SetupScreen({
             id="setup-summary"
             aria-live="polite"
           >
-            {rangePool.length > 0
-              ? `${rangePool.length} Pokémon`
-              : 'Sin Pokémon'}
+            {selectedCount > 0 ? `${selectedCount} Pokémon` : 'Sin Pokémon'}
           </p>
           <p className="setup-summary__detail">
-            {first && last
-              ? formatRange(first.id, last.id)
-              : 'Añade al menos un rango para poder empezar.'}
-            {config.mode === 'weak' && rangePool.length > 0
-              ? ` · ${pool.length} tras el filtro de puntos débiles`
-              : ''}
+            {selectedGenerations.length > 0
+              ? sessionScopeLabel(selectedGenerations)
+              : 'Selecciona al menos una generación para poder empezar.'}
           </p>
         </div>
         <button

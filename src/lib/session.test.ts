@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { POKEMON_NAMES } from '../data';
-import type { GameMode, PokemonName, PokemonProgress } from '../types';
+import type { PokemonName, PokemonProgress } from '../types';
 import { createProgress } from './storage';
 import {
+  DEFAULT_SESSION_CONFIG,
   buildSequentialIds,
-  createSessionConfig,
   directionForMode,
   formatSeriesLabel,
-  generationRange,
   isContiguousSeries,
+  normalizeGenerations,
+  sessionGenerations,
   sessionPool,
+  sessionScopeLabel,
   weakPool,
-  type RangeSelection,
   type SessionConfig,
 } from './session';
 
@@ -19,19 +19,16 @@ function mon(id: number): PokemonName {
   return { id, name: `Pokemon ${id}`, generation: 1 };
 }
 
-function range(
-  from: number,
-  to: number,
-  key = `range-${from}-${to}`,
-): RangeSelection {
-  return { key, from, to, label: key, kind: 'custom' };
-}
-
 function config(
-  ranges: RangeSelection[],
-  mode: GameMode = 'bidirectional',
+  generations: number[],
+  overrides: Partial<Omit<SessionConfig, 'generations'>> = {},
 ): SessionConfig {
-  return { mode, ranges, spriteVisibility: 'feedback' };
+  return {
+    mode: 'bidirectional',
+    spriteVisibility: 'feedback',
+    ...overrides,
+    generations,
+  };
 }
 
 function progress(
@@ -54,51 +51,91 @@ const MASTERED_PROGRESS = progress({
   },
 });
 
-describe('sessionPool', () => {
-  it('unions selected ranges, deduplicates overlaps and sorts by id', () => {
-    const pool = sessionPool(config([range(1, 5, 'a'), range(3, 8, 'b')]));
-
-    expect(pool.map((pokemon) => pokemon.id)).toEqual([
-      1, 2, 3, 4, 5, 6, 7, 8,
-    ]);
-    expect(new Set(pool.map((pokemon) => pokemon.id)).size).toBe(pool.length);
+describe('normalizeGenerations', () => {
+  it('keeps only integers in 1..9, deduplicated and sorted', () => {
+    expect(normalizeGenerations([3, 1, 3, 9, 1])).toEqual([1, 3, 9]);
+    expect(normalizeGenerations([0, 10, -1, 2.5, Number.NaN])).toEqual([]);
+    expect(normalizeGenerations([2, 2, 9, 0, 10, 1])).toEqual([1, 2, 9]);
   });
 
-  it('unions a generation range with a custom range', () => {
-    const pool = sessionPool(
-      config([
-        {
-          key: 'gen-1',
-          from: 1,
-          to: 151,
-          label: 'Generación 1',
-          kind: 'generation',
-        },
-        range(150, 160),
-      ]),
+  it('returns an empty list for an empty or fully invalid selection', () => {
+    expect(normalizeGenerations([])).toEqual([]);
+    expect(normalizeGenerations([0, 10, Number.NaN, 1.5])).toEqual([]);
+  });
+});
+
+describe('sessionGenerations', () => {
+  it('normalizes a configured selection', () => {
+    expect(sessionGenerations(config([3, 1, 3, 0, 10]))).toEqual([1, 3]);
+  });
+
+  it('falls back to Generation 1 when the selection has no valid gen', () => {
+    expect(sessionGenerations(config([]))).toEqual([1]);
+    expect(sessionGenerations(config([0, 10]))).toEqual([1]);
+  });
+});
+
+describe('sessionPool', () => {
+  it('builds the pool for a single generation', () => {
+    const pool = sessionPool(config([2]));
+
+    expect(pool).toHaveLength(100);
+    expect(pool[0].id).toBe(152);
+    expect(pool[pool.length - 1].id).toBe(251);
+    expect(pool.every((pokemon) => pokemon.generation === 2)).toBe(true);
+  });
+
+  it('unions a set of generations, deduplicated and sorted by id', () => {
+    const consecutive = sessionPool(config([2, 1, 2]));
+
+    expect(consecutive).toHaveLength(251);
+    expect(consecutive[0].id).toBe(1);
+    expect(consecutive[consecutive.length - 1].id).toBe(251);
+    expect(new Set(consecutive.map((pokemon) => pokemon.id)).size).toBe(
+      consecutive.length,
     );
 
-    expect(pool).toHaveLength(160);
-    expect(pool[0].id).toBe(1);
-    expect(pool[pool.length - 1].id).toBe(160);
+    const nonConsecutive = sessionPool(config([3, 1, 3]));
+    expect(nonConsecutive).toHaveLength(151 + 135);
+    expect(nonConsecutive[0].id).toBe(1);
+    expect(nonConsecutive[nonConsecutive.length - 1].id).toBe(386);
   });
 
-  it('normalizes reversed range bounds and clips to the national dex', () => {
-    expect(
-      sessionPool(config([range(10, 5)])).map((pokemon) => pokemon.id),
-    ).toEqual([5, 6, 7, 8, 9, 10]);
+  it('builds the Generation 1 pool from the default config', () => {
+    expect(sessionPool(DEFAULT_SESSION_CONFIG)).toHaveLength(151);
+    expect(sessionPool(config([]))).toHaveLength(151);
+  });
+});
 
-    const clipped = sessionPool(config([range(1020, 2000)]));
-    expect(clipped.map((pokemon) => pokemon.id)).toEqual([
-      1020, 1021, 1022, 1023, 1024, 1025,
-    ]);
+describe('sessionScopeLabel', () => {
+  it('labels a single generation', () => {
+    expect(sessionScopeLabel([1])).toBe('Generación 1');
+    expect(sessionScopeLabel([1, 1])).toBe('Generación 1');
   });
 
-  it('returns the whole national dex when no ranges are selected', () => {
-    const pool = sessionPool(config([]));
+  it('labels a consecutive selection with a range', () => {
+    expect(sessionScopeLabel([1, 2, 3])).toBe('Generaciones 1–3');
+    expect(sessionScopeLabel([3, 2, 1])).toBe('Generaciones 1–3');
+  });
 
-    expect(pool).toHaveLength(1025);
-    expect(pool).toEqual(POKEMON_NAMES);
+  it('labels a non-consecutive selection with plus signs', () => {
+    expect(sessionScopeLabel([1, 3, 9])).toBe('Generaciones 1 + 3 + 9');
+    expect(sessionScopeLabel([9, 1, 1])).toBe('Generaciones 1 + 9');
+  });
+
+  it('returns an empty label for an empty or invalid selection', () => {
+    expect(sessionScopeLabel([])).toBe('');
+    expect(sessionScopeLabel([0, 10])).toBe('');
+  });
+});
+
+describe('DEFAULT_SESSION_CONFIG', () => {
+  it('defaults to bidirectional Generation 1 with feedback sprites', () => {
+    expect(DEFAULT_SESSION_CONFIG).toEqual({
+      mode: 'bidirectional',
+      generations: [1],
+      spriteVisibility: 'feedback',
+    });
   });
 });
 
@@ -259,9 +296,9 @@ describe('weakPool', () => {
       6: progress({ seen: 1, correct: 1, confusions: { 26: 2 } }),
     };
 
-    expect(weakPool([once, twice], progressById).map((pokemon) => pokemon.id)).toEqual(
-      [6],
-    );
+    expect(
+      weakPool([once, twice], progressById).map((pokemon) => pokemon.id),
+    ).toEqual([6]);
   });
 
   it('drops a partially practiced but clean Pokémon', () => {
@@ -287,45 +324,5 @@ describe('weakPool', () => {
     };
 
     expect(weakPool(pool, progressById)).toEqual([]);
-  });
-});
-
-describe('generation and default config helpers', () => {
-  it('builds generation ranges from the bundled metadata', () => {
-    expect(generationRange(1)).toEqual({
-      key: 'gen-1',
-      from: 1,
-      to: 151,
-      label: 'Generación 1',
-      kind: 'generation',
-    });
-    expect(generationRange(9)).toEqual({
-      key: 'gen-9',
-      from: 906,
-      to: 1025,
-      label: 'Generación 9',
-      kind: 'generation',
-    });
-    expect(generationRange(0)).toBeUndefined();
-    expect(generationRange(10)).toBeUndefined();
-  });
-
-  it('defaults to bidirectional Generation 1 with feedback sprites', () => {
-    const defaults = createSessionConfig();
-
-    expect(defaults.mode).toBe('bidirectional');
-    expect(defaults.spriteVisibility).toBe('feedback');
-    expect(defaults.ranges).toEqual([generationRange(1)]);
-    expect(sessionPool(defaults)).toHaveLength(151);
-  });
-
-  it('accepts a custom default sprite visibility', () => {
-    expect(createSessionConfig('always')).toMatchObject({
-      mode: 'bidirectional',
-      spriteVisibility: 'always',
-    });
-    expect(createSessionConfig('silhouette').spriteVisibility).toBe(
-      'silhouette',
-    );
   });
 });
